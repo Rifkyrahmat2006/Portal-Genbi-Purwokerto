@@ -1,0 +1,138 @@
+{
+"metadata": {
+"universitas": "Universitas Muhammadiyah Purwokerto",
+"singkatan": "UMP",
+"komisariat": "GenBI Komisariat UMP",
+"kpwbi": "KPwBI Purwokerto",
+"cakupan_jenjang": ["D3", "D4", "S1"],
+"total_fakultas": 11,
+"total_prodi": 39
+},
+"divisi_genbi": [
+{ "kode": "BPH", "nama": "Badan Pengurus Harian (BPH)" },
+{ "kode": "PENDIDIKAN", "nama": "Pendidikan" },
+{ "kode": "KEWIRAUSAHAAN", "nama": "Kewirausahaan" },
+{ "kode": "LINGKUNGAN", "nama": "Lingkungan Hidup" },
+{ "kode": "KESEHATAN", "nama": "Kesehatan Masyarakat" },
+{ "kode": "PENGABDIAN", "nama": "Pengabdian Masyarakat" },
+{ "kode": "PUBSOS", "nama": "Publikasi & Sosialisasi (Media)" }
+],
+"fakultas": [
+{
+"kode": "FKIP",
+"nama": "Fakultas Keguruan dan Ilmu Pendidikan",
+"singkatan": "FKIP",
+"program_studi": [
+{ "kode": "FKIP-GEO", "nama": "Pendidikan Geografi", "jenjang": "S1", "label": "S1 - Pendidikan Geografi" },
+{ "kode": "FKIP-SEJ", "nama": "Pendidikan Sejarah", "jenjang": "S1", "label": "S1 - Pendidikan Sejarah" },
+{ "kode": "FKIP-PPKN", "nama": "Pendidikan Pancasila dan Kewarganegaraan", "jenjang": "S1", "label": "S1 - Pendidikan Pancasila dan Kewarganegaraan" },
+{ "kode": "FKIP-PBSI", "nama": "Pendidikan Bahasa dan Sastra Indonesia", "jenjang": "S1", "label": "S1 - Pendidikan Bahasa dan Sastra Indonesia" },
+{ "kode": "FKIP-PBI", "nama": "Pendidikan Bahasa Inggris", "jenjang": "S1", "label": "S1 - Pendidikan Bahasa Inggris" },
+{ "kode": "FKIP-PMAT", "nama": "Pendidikan Matematika", "jenjang": "S1", "label": "S1 - Pendidikan Matematika" },
+{ "kode": "FKIP-PBIO", "nama": "Pendidikan Biologi", "jenjang": "S1", "label": "S1 - Pendidikan Biologi" },
+{ "kode": "FKIP-PGSD", "nama": "Pendidikan Guru Sekolah Dasar (PGSD)", "jenjang": "S1", "label": "S1 - Pendidikan Guru Sekolah Dasar (PGSD)" },
+{ "kode": "FKIP-PGPAUD", "nama": "Pendidikan Guru PAUD (PGPAUD)", "jenjang": "S1", "label": "S1 - Pendidikan Guru PAUD (PGPAUD)" },
+{ "kode": "FKIP-PBA", "nama": "Pendidikan Bahasa Arab", "jenjang": "S1", "label": "S1 - Pendidikan Bahasa Arab" },
+{ "kode": "FKIP-IKOR", "nama": "Ilmu Keolahragaan", "jenjang": "S1", "label": "S1 - Ilmu Keolahragaan" }
+]
+},
+{
+"kode": "FEB",
+"nama": "Fakultas Ekonomi dan Bisnis",
+"singkatan": "FEB",
+"program_studi": [
+{ "kode": "FEB-AKD3", "nama": "Akuntansi", "jenjang": "D3", "label": "D3 - Akuntansi" },
+{ "kode": "FEB-AKS1", "nama": "Akuntansi", "jenjang": "S1", "label": "S1 - Akuntansi" },
+{ "kode": "FEB-MNJ", "nama": "Manajemen", "jenjang": "S1", "label": "S1 - Manajemen" },
+{ "kode": "FEB-BD", "nama": "Bisnis Digital", "jenjang": "S1", "label": "S1 - Bisnis Digital" }
+]
+},
+{
+"kode": "FTS",
+"nama": "Fakultas Teknik dan Sains",
+"singkatan": "FTS",
+"program_studi": [
+{ "kode": "FTS-TS", "nama": "Teknik Sipil", "jenjang": "S1", "label": "S1 - Teknik Sipil" },
+{ "kode": "FTS-TK", "nama": "Teknik Kimia", "jenjang": "S1", "label": "S1 - Teknik Kimia" },
+{ "kode": "FTS-TE", "nama": "Teknik Elektro", "jenjang": "S1", "label": "S1 - Teknik Elektro" },
+{ "kode": "FTS-TI", "nama": "Teknik Informatika", "jenjang": "S1", "label": "S1 - Teknik Informatika" },
+{ "kode": "FTS-TM", "nama": "Teknik Mesin", "jenjang": "S1", "label": "S1 - Teknik Mesin" }
+]
+},
+{
+"kode": "FPP",
+"nama": "Fakultas Pertanian dan Perikanan",
+"singkatan": "FPP",
+"program_studi": [
+{ "kode": "FPP-AGB", "nama": "Agribisnis", "jenjang": "S1", "label": "S1 - Agribisnis" },
+{ "kode": "FPP-AGT", "nama": "Agroteknologi", "jenjang": "S1", "label": "S1 - Agroteknologi" },
+{ "kode": "FPP-AKU", "nama": "Akuakultur", "jenjang": "S1", "label": "S1 - Akuakultur" }
+]
+},
+{
+"kode": "FAI",
+"nama": "Fakultas Agama Islam",
+"singkatan": "FAI",
+"program_studi": [
+{ "kode": "FAI-PAI", "nama": "Pendidikan Agama Islam", "jenjang": "S1", "label": "S1 - Pendidikan Agama Islam" },
+{ "kode": "FAI-HES", "nama": "Hukum Ekonomi Syariah", "jenjang": "S1", "label": "S1 - Hukum Ekonomi Syariah" }
+]
+},
+{
+"kode": "FPSI",
+"nama": "Fakultas Psikologi",
+"singkatan": "F.Psi",
+"program_studi": [
+{ "kode": "FPSI-PSI", "nama": "Psikologi", "jenjang": "S1", "label": "S1 - Psikologi" }
+]
+},
+{
+"kode": "FF",
+"nama": "Fakultas Farmasi",
+"singkatan": "FF",
+"program_studi": [
+{ "kode": "FF-FAR", "nama": "Farmasi", "jenjang": "S1", "label": "S1 - Farmasi" }
+]
+},
+{
+"kode": "FIBK",
+"nama": "Fakultas Ilmu Budaya dan Komunikasi",
+"singkatan": "FIBK",
+"program_studi": [
+{ "kode": "FIBK-SI", "nama": "Sastra Inggris", "jenjang": "S1", "label": "S1 - Sastra Inggris" },
+{ "kode": "FIBK-DKV", "nama": "Desain Komunikasi Visual", "jenjang": "S1", "label": "S1 - Desain Komunikasi Visual" }
+]
+},
+{
+"kode": "FH",
+"nama": "Fakultas Hukum",
+"singkatan": "FH",
+"program_studi": [
+{ "kode": "FH-IH", "nama": "Ilmu Hukum", "jenjang": "S1", "label": "S1 - Ilmu Hukum" }
+]
+},
+{
+"kode": "FIKES",
+"nama": "Fakultas Ilmu Kesehatan",
+"singkatan": "FIKES",
+"program_studi": [
+{ "kode": "FIKES-KEPD3", "nama": "Keperawatan", "jenjang": "D3", "label": "D3 - Keperawatan" },
+{ "kode": "FIKES-KEPS1", "nama": "Keperawatan", "jenjang": "S1", "label": "S1 - Keperawatan" },
+{ "kode": "FIKES-KEBS1", "nama": "Kebidanan", "jenjang": "S1", "label": "S1 - Kebidanan" },
+{ "kode": "FIKES-TLM", "nama": "Teknologi Laboratorium Medik", "jenjang": "D4", "label": "D4 - Teknologi Laboratorium Medik" },
+{ "kode": "FIKES-TREM", "nama": "Teknologi Rekayasa Elektro-Medis", "jenjang": "D4", "label": "D4 - Teknologi Rekayasa Elektro-Medis" },
+{ "kode": "FIKES-TRP", "nama": "Teknologi Radiologi Pencitraan", "jenjang": "D4", "label": "D4 - Teknologi Radiologi Pencitraan" },
+{ "kode": "FIKES-MIK", "nama": "Manajemen Informasi Kesehatan", "jenjang": "D4", "label": "D4 - Manajemen Informasi Kesehatan" },
+{ "kode": "FIKES-KANES", "nama": "Keperawatan Anestesiologi", "jenjang": "D4", "label": "D4 - Keperawatan Anestesiologi" }
+]
+},
+{
+"kode": "FK",
+"nama": "Fakultas Kedokteran",
+"singkatan": "FK",
+"program_studi": [
+{ "kode": "FK-PD", "nama": "Pendidikan Dokter", "jenjang": "S1", "label": "S1 - Pendidikan Dokter" }
+]
+}
+]
+}

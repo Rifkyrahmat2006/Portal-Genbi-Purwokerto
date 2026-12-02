@@ -1,0 +1,295 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Loader2, Vote } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import type { Tables } from "@/types/database";
+
+export interface PollOptionItem {
+  id: string;
+  poll_id: string;
+  option_text: string;
+  sort_order: number;
+}
+
+export interface PollVoteItem {
+  id: string;
+  poll_id: string;
+  option_id: string;
+  user_id: string;
+}
+
+export interface ActivePollData
+  extends Pick<
+    Tables<"polls">,
+    | "id"
+    | "title"
+    | "description"
+    | "is_anonymous"
+    | "closes_at"
+    | "target_type"
+    | "target_divisions"
+  > {
+  options: PollOptionItem[];
+}
+
+interface ActivePollsCardProps {
+  userId: string;
+  polls: ActivePollData[];
+  initialVotes: PollVoteItem[];
+}
+
+function formatCloseDate(isoString: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(isoString));
+}
+
+export function ActivePollsCard({
+  userId,
+  polls,
+  initialVotes,
+}: ActivePollsCardProps) {
+  const router = useRouter();
+  const [votes, setVotes] = useState<PollVoteItem[]>(initialVotes);
+  const [submittingPollId, setSubmittingPollId] = useState<string | null>(null);
+  const [voteError, setVoteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (polls.length === 0) return;
+
+    const pollIds = new Set(polls.map((p) => p.id));
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`active-polls-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "poll_votes",
+        },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const newVote = payload.new as PollVoteItem;
+            if (!pollIds.has(newVote.poll_id)) return;
+            setVotes((prev) => {
+              if (
+                prev.some(
+                  (v) =>
+                    v.id === newVote.id ||
+                    (v.poll_id === newVote.poll_id &&
+                      v.user_id === newVote.user_id)
+                )
+              ) {
+                return prev;
+              }
+              return [...prev, newVote];
+            });
+          } else if (payload.eventType === "DELETE") {
+            const oldVote = payload.old as Partial<PollVoteItem>;
+            if (oldVote.id) {
+              setVotes((prev) => prev.filter((v) => v.id !== oldVote.id));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [polls, userId]);
+
+  async function handleVote(pollId: string, optionId: string) {
+    setVoteError(null);
+    setSubmittingPollId(pollId);
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("poll_votes")
+        .insert({
+          poll_id: pollId,
+          option_id: optionId,
+          user_id: userId,
+        })
+        .select("id, poll_id, option_id, user_id")
+        .single();
+
+      if (error) {
+        if (error.code === "23505") {
+          setVoteError("Anda sudah memberikan suara pada polling ini.");
+        } else {
+          setVoteError(`Gagal menyimpan suara: ${error.message}`);
+        }
+        return;
+      }
+
+      if (data) {
+        setVotes((prev) => {
+          if (prev.some((v) => v.poll_id === pollId && v.user_id === userId)) {
+            return prev;
+          }
+          return [...prev, data];
+        });
+      }
+      router.refresh();
+    } catch {
+      setVoteError("Terjadi gangguan jaringan saat mengirim suara.");
+    } finally {
+      setSubmittingPollId(null);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Vote className="h-5 w-5 text-genbi-blue" />
+          <h2 className="text-base font-bold text-bi-navy">Polling Aktif</h2>
+        </div>
+        <span className="text-xs font-medium text-slate-500">
+          {polls.length} polling terbuka
+        </span>
+      </div>
+
+      {voteError && (
+        <p
+          role="alert"
+          className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+        >
+          {voteError}
+        </p>
+      )}
+
+      {polls.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center text-sm text-slate-500">
+          Belum ada polling aktif saat ini.
+        </p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {polls.map((poll) => {
+            const pollVotes = votes.filter((v) => v.poll_id === poll.id);
+            const totalVotes = pollVotes.length;
+            const userVote = pollVotes.find((v) => v.user_id === userId);
+            const hasVoted = Boolean(userVote);
+            const isSubmitting = submittingPollId === poll.id;
+
+            return (
+              <div
+                key={poll.id}
+                className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {poll.title}
+                    </h3>
+                    {poll.description && (
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {poll.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {poll.is_anonymous && (
+                      <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        Anonim
+                      </span>
+                    )}
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-genbi-blue">
+                      {totalVotes} suara
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-2">
+                  {poll.options.map((option) => {
+                    const optionCount = pollVotes.filter(
+                      (v) => v.option_id === option.id
+                    ).length;
+                    const percentage =
+                      totalVotes > 0
+                        ? Math.round((optionCount / totalVotes) * 100)
+                        : 0;
+                    const isUserChoice = userVote?.option_id === option.id;
+
+                    if (hasVoted) {
+                      return (
+                        <div
+                          key={option.id}
+                          className={`relative overflow-hidden rounded-xl border px-3.5 py-2.5 ${
+                            isUserChoice
+                              ? "border-genbi-blue bg-white"
+                              : "border-slate-200 bg-white/80"
+                          }`}
+                        >
+                          <div
+                            className={`absolute inset-y-0 left-0 transition-all duration-500 ${
+                              isUserChoice
+                                ? "bg-genbi-blue/15"
+                                : "bg-slate-200/50"
+                            }`}
+                            style={{ width: `${percentage}%` }}
+                          />
+                          <div className="relative flex items-center justify-between gap-3 text-sm">
+                            <span
+                              className={`flex items-center gap-1.5 font-medium ${
+                                isUserChoice ? "text-bi-navy" : "text-slate-700"
+                              }`}
+                            >
+                              {isUserChoice && (
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-genbi-blue" />
+                              )}
+                              <span>{option.option_text}</span>
+                            </span>
+                            <span className="shrink-0 text-xs font-bold text-bi-navy">
+                              {percentage}% ({optionCount})
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => void handleVote(poll.id, option.id)}
+                        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:border-genbi-blue hover:bg-blue-50/40 disabled:opacity-60"
+                      >
+                        <span>{option.option_text}</span>
+                        {isSubmitting ? (
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-genbi-blue" />
+                        ) : (
+                          <span className="shrink-0 text-xs font-semibold text-genbi-blue">
+                            Pilih
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {poll.closes_at && (
+                  <p className="mt-2.5 text-[11px] text-slate-500">
+                    Ditutup pada {formatCloseDate(poll.closes_at)} WIB
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
