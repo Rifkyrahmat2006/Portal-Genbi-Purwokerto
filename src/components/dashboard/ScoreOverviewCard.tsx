@@ -51,6 +51,15 @@ export function ScoreOverviewCard({
   config,
 }: ScoreOverviewCardProps) {
   const [score, setScore] = useState<MemberScore | null>(initialScore);
+  const [prevScoreKey, setPrevScoreKey] = useState(
+    `${userId}:${initialScore?.total_score ?? "none"}`
+  );
+
+  const nextScoreKey = `${userId}:${initialScore?.total_score ?? "none"}`;
+  if (nextScoreKey !== prevScoreKey) {
+    setPrevScoreKey(nextScoreKey);
+    setScore(initialScore);
+  }
 
   const refreshScore = useCallback(async () => {
     const supabase = createClient();

@@ -45,7 +45,13 @@ function getClientEnv(): ClientEnvironment {
   return cachedClientEnv;
 }
 
-export function PwaInstallPrompt() {
+interface PwaInstallPromptProps {
+  variant?: "banner" | "sidebar";
+}
+
+export function PwaInstallPrompt({
+  variant = "banner",
+}: PwaInstallPromptProps) {
   const env = useSyncExternalStore(
     subscribeNoop,
     getClientEnv,
@@ -55,6 +61,7 @@ export function PwaInstallPrompt() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [showHint, setShowHint] = useState(false);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -86,17 +93,51 @@ export function PwaInstallPrompt() {
   }, []);
 
   async function handleInstallClick() {
-    if (!deferredPrompt) return;
-    setInstalling(true);
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        setDeferredPrompt(null);
+    if (deferredPrompt) {
+      setInstalling(true);
+      try {
+        await deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          setDeferredPrompt(null);
+        }
+      } finally {
+        setInstalling(false);
       }
-    } finally {
-      setInstalling(false);
+      return;
     }
+
+    setShowHint((prev) => !prev);
+  }
+
+  if (variant === "sidebar") {
+    if (env.isStandalone) {
+      return null;
+    }
+
+    return (
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={() => void handleInstallClick()}
+          disabled={installing}
+          className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-bi-navy transition-colors hover:bg-slate-100 disabled:opacity-60"
+        >
+          <Smartphone className="h-3.5 w-3.5 text-genbi-blue" />
+          <span>
+            {installing ? "Menyiapkan..." : "Instal Aplikasi (PWA)"}
+          </span>
+        </button>
+
+        {showHint && !deferredPrompt && (
+          <p className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
+            {env.isIosSafari
+              ? "iOS Safari: ketuk Bagikan (Share) lalu pilih Tambah ke Layar Utama."
+              : "Buka menu browser (⋮) lalu pilih Instal Aplikasi / Add to Home Screen."}
+          </p>
+        )}
+      </div>
+    );
   }
 
   if (env.isStandalone || dismissed) {
@@ -120,7 +161,7 @@ export function PwaInstallPrompt() {
             </p>
             {deferredPrompt ? (
               <p className="mt-0.5 text-xs text-slate-100/90">
-                Pasang di layar utama HP Anda agar akses absensi QR dan laporan
+                Pasang di layar utama HP Anda agar akses absensi dan laporan
                 lebih cepat layaknya aplikasi native.
               </p>
             ) : (
@@ -165,4 +206,3 @@ export function PwaInstallPrompt() {
     </div>
   );
 }
-

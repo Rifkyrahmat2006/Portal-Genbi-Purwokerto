@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, Vote } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/types/database";
 
@@ -44,8 +44,7 @@ function formatCloseDate(isoString: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
+    year: "numeric",
     timeZone: "Asia/Jakarta",
   }).format(new Date(isoString));
 }
@@ -57,8 +56,14 @@ export function ActivePollsCard({
 }: ActivePollsCardProps) {
   const router = useRouter();
   const [votes, setVotes] = useState<PollVoteItem[]>(initialVotes);
+  const [prevUserId, setPrevUserId] = useState(userId);
   const [submittingPollId, setSubmittingPollId] = useState<string | null>(null);
   const [voteError, setVoteError] = useState<string | null>(null);
+
+  if (userId !== prevUserId) {
+    setPrevUserId(userId);
+    setVotes(initialVotes);
+  }
 
   useEffect(() => {
     if (polls.length === 0) return;
@@ -148,16 +153,25 @@ export function ActivePollsCard({
     }
   }
 
+  const firstClosingPoll = polls.find((p) => Boolean(p.closes_at));
+
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Vote className="h-5 w-5 text-genbi-blue" />
+          <ClipboardCheck className="h-4 w-4 text-genbi-gold" />
           <h2 className="text-base font-bold text-bi-navy">Polling Aktif</h2>
         </div>
-        <span className="text-xs font-medium text-slate-500">
-          {polls.length} polling terbuka
-        </span>
+
+        {firstClosingPoll?.closes_at ? (
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+            Ditutup {formatCloseDate(firstClosingPoll.closes_at)}
+          </span>
+        ) : (
+          <span className="text-xs font-medium text-slate-400">
+            {polls.length} terbuka
+          </span>
+        )}
       </div>
 
       {voteError && (
@@ -174,7 +188,7 @@ export function ActivePollsCard({
           Belum ada polling aktif saat ini.
         </p>
       ) : (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 space-y-5">
           {polls.map((poll) => {
             const pollVotes = votes.filter((v) => v.poll_id === poll.id);
             const totalVotes = pollVotes.length;
@@ -183,34 +197,26 @@ export function ActivePollsCard({
             const isSubmitting = submittingPollId === poll.id;
 
             return (
-              <div
-                key={poll.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
-              >
+              <div key={poll.id} className="space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
                       {poll.title}
                     </h3>
                     {poll.description && (
-                      <p className="mt-0.5 text-xs text-slate-600">
+                      <p className="mt-0.5 text-xs text-slate-500">
                         {poll.description}
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {poll.is_anonymous && (
-                      <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                        Anonim
-                      </span>
-                    )}
+                  {hasVoted && (
                     <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-genbi-blue">
                       {totalVotes} suara
                     </span>
-                  </div>
+                  )}
                 </div>
 
-                <div className="mt-3 space-y-2">
+                <div className="space-y-2">
                   {poll.options.map((option) => {
                     const optionCount = pollVotes.filter(
                       (v) => v.option_id === option.id
@@ -228,7 +234,7 @@ export function ActivePollsCard({
                           className={`relative overflow-hidden rounded-xl border px-3.5 py-2.5 ${
                             isUserChoice
                               ? "border-genbi-blue bg-white"
-                              : "border-slate-200 bg-white/80"
+                              : "border-slate-200 bg-slate-50/50"
                           }`}
                         >
                           <div
@@ -239,9 +245,9 @@ export function ActivePollsCard({
                             }`}
                             style={{ width: `${percentage}%` }}
                           />
-                          <div className="relative flex items-center justify-between gap-3 text-sm">
+                          <div className="relative flex items-center justify-between gap-3 text-xs sm:text-sm">
                             <span
-                              className={`flex items-center gap-1.5 font-medium ${
+                              className={`flex items-center gap-2 font-medium ${
                                 isUserChoice ? "text-bi-navy" : "text-slate-700"
                               }`}
                             >
@@ -264,13 +270,16 @@ export function ActivePollsCard({
                         type="button"
                         disabled={isSubmitting}
                         onClick={() => void handleVote(poll.id, option.id)}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:border-genbi-blue hover:bg-blue-50/40 disabled:opacity-60"
+                        className="group flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition-colors hover:border-genbi-blue hover:bg-blue-50/30 disabled:opacity-60 sm:text-sm"
                       >
-                        <span>{option.option_text}</span>
+                        <span className="flex items-center gap-2.5">
+                          <span className="h-4 w-4 shrink-0 rounded-full border border-slate-300 group-hover:border-genbi-blue" />
+                          <span>{option.option_text}</span>
+                        </span>
                         {isSubmitting ? (
                           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-genbi-blue" />
                         ) : (
-                          <span className="shrink-0 text-xs font-semibold text-genbi-blue">
+                          <span className="shrink-0 text-xs font-medium text-slate-400 group-hover:text-genbi-blue">
                             Pilih
                           </span>
                         )}
@@ -279,11 +288,11 @@ export function ActivePollsCard({
                   })}
                 </div>
 
-                {poll.closes_at && (
-                  <p className="mt-2.5 text-[11px] text-slate-500">
-                    Ditutup pada {formatCloseDate(poll.closes_at)} WIB
-                  </p>
-                )}
+                <p className="text-[11px] text-slate-400">
+                  {hasVoted
+                    ? `Suara Anda telah tercatat${poll.closes_at ? ` • Ditutup ${formatCloseDate(poll.closes_at)}` : ""}.`
+                    : "Klik salah satu opsi di atas untuk memberikan suara Anda."}
+                </p>
               </div>
             );
           })}
@@ -292,4 +301,3 @@ export function ActivePollsCard({
     </section>
   );
 }
-

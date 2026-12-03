@@ -1,11 +1,5 @@
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Camera,
-  CheckCircle2,
-  ClipboardList,
-  Share2,
-} from "lucide-react";
+import { CalendarCheck2, Camera, CheckCircle2, Share2 } from "lucide-react";
 
 export interface TodayUnattendedEvent {
   id: string;
@@ -20,6 +14,7 @@ export interface MedsosMonthlyStatus {
   totalTargets: number;
   submittedCount: number;
   rejectedCount: number;
+  missingAccountNames?: string[];
 }
 
 interface PriorityTasksCardProps {
@@ -39,98 +34,132 @@ export function PriorityTasksCard({
   todayEvents,
   medsosStatus,
 }: PriorityTasksCardProps) {
+  const remainingMedsos = Math.max(
+    0,
+    medsosStatus.totalTargets - medsosStatus.submittedCount
+  );
   const medsosIncomplete =
-    medsosStatus.totalTargets > 0 &&
-    medsosStatus.submittedCount < medsosStatus.totalTargets;
+    medsosStatus.totalTargets > 0 && remainingMedsos > 0;
   const hasRejectedMedsos = medsosStatus.rejectedCount > 0;
-  const hasAnyTask =
-    todayEvents.length > 0 || medsosIncomplete || hasRejectedMedsos;
+  const firstEvent = todayEvents[0];
+
+  const missingNamesText =
+    medsosStatus.missingAccountNames &&
+    medsosStatus.missingAccountNames.length > 0
+      ? medsosStatus.missingAccountNames.slice(0, 2).join(", ") +
+        (medsosStatus.missingAccountNames.length > 2
+          ? ` (+${medsosStatus.missingAccountNames.length - 2} lainnya)`
+          : "")
+      : `${medsosStatus.submittedCount} dari ${medsosStatus.totalTargets} akun wajib telah dilaporkan`;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ClipboardList className="h-5 w-5 text-genbi-blue" />
-          <h2 className="text-base font-bold text-bi-navy">Tugas Prioritas</h2>
-        </div>
-        {hasAnyTask ? (
-          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-            Perlu Tindakan
-          </span>
-        ) : (
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-            Lengkap
-          </span>
-        )}
-      </div>
+    <section
+      aria-label="Tugas Prioritas"
+      className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+    >
+      {/* Kartu Kiri: Absensi Hari Ini */}
+      {firstEvent ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-[#FFFBEB] p-4 shadow-xs sm:px-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <Camera className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                ABSENSI SEDANG DIBUKA
+                {todayEvents.length > 1
+                  ? ` (+${todayEvents.length - 1} LAINNYA)`
+                  : ""}
+              </p>
+              <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
+                {firstEvent.title}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-slate-600">
+                {firstEvent.location} • {formatWibTime(firstEvent.start_time)} -{" "}
+                {formatWibTime(firstEvent.end_time)} WIB
+              </p>
+            </div>
+          </div>
 
-      {!hasAnyTask ? (
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-          <p>
-            Tidak ada absensi kegiatan hari ini yang tertunda, dan seluruh target
-            laporan medsos wajib bulan {medsosStatus.periodMonthLabel} sudah
-            lengkap.
-          </p>
+          <Link
+            href={`/absensi?mode=selfie&event=${firstEvent.id}`}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-bi-navy px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-genbi-blue"
+          >
+            Absen Selfie
+          </Link>
         </div>
       ) : (
-        <div className="mt-4 space-y-3">
-          {todayEvents.map((event) => (
-            <div
-              key={event.id}
-              className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wide text-amber-800">
-                  Kegiatan Hari Ini · Belum Absen
-                </p>
-                <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
-                  {event.title}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {formatWibTime(event.start_time)} –{" "}
-                  {formatWibTime(event.end_time)} WIB · {event.location}
-                </p>
-              </div>
-              <Link
-                href={`/absensi?mode=selfie&event=${event.id}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-bi-navy px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-genbi-blue"
-              >
-                <Camera className="h-4 w-4 text-genbi-gold" />
-                <span>Absen Selfie</span>
-              </Link>
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:px-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <CalendarCheck2 className="h-5 w-5" />
             </div>
-          ))}
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                ABSENSI HARI INI
+              </p>
+              <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
+                Tidak Ada Absensi Tertunda
+              </p>
+              <p className="mt-0.5 truncate text-xs text-slate-500">
+                Semua jadwal kegiatan hari ini telah Anda catat.
+              </p>
+            </div>
+          </div>
 
-          {(medsosIncomplete || hasRejectedMedsos) && (
-            <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-genbi-blue" />
-                <div>
-                  <p className="text-sm font-bold text-bi-navy">
-                    Laporan Medsos Wajib ({medsosStatus.periodMonthLabel})
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {medsosStatus.submittedCount} dari{" "}
-                    {medsosStatus.totalTargets} akun wajib telah dilaporkan.
-                    {hasRejectedMedsos
-                      ? ` Terdapat ${medsosStatus.rejectedCount} laporan ditolak yang perlu diperbaiki.`
-                      : ""}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/medsos"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-genbi-blue px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-bi-navy"
-              >
-                <Share2 className="h-4 w-4" />
-                <span>Lengkapi Laporan</span>
-              </Link>
-            </div>
-          )}
+          <Link
+            href="/absensi"
+            className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-bi-navy transition-colors hover:bg-slate-100"
+          >
+            Riwayat
+          </Link>
         </div>
       )}
+
+      {/* Kartu Kanan: Laporan Medsos Bulan Berjalan */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:px-5">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+              medsosIncomplete || hasRejectedMedsos
+                ? "bg-blue-50 text-genbi-blue"
+                : "bg-emerald-50 text-emerald-600"
+            }`}
+          >
+            {medsosIncomplete || hasRejectedMedsos ? (
+              <Share2 className="h-5 w-5" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-genbi-blue">
+              LAPORAN MEDSOS {medsosStatus.periodMonthLabel}
+            </p>
+            <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
+              {medsosIncomplete
+                ? `${remainingMedsos} Akun Wajib Belum Dilaporkan`
+                : hasRejectedMedsos
+                  ? `${medsosStatus.rejectedCount} Laporan Perlu Unggah Ulang`
+                  : "Semua Akun Wajib Sudah Dilaporkan"}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {medsosIncomplete
+                ? missingNamesText
+                : hasRejectedMedsos
+                  ? "Perbaiki unggahan yang ditolak admin pada menu Laporan."
+                  : `${medsosStatus.submittedCount} / ${medsosStatus.totalTargets} target terpenuhi bulan ini.`}
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/medsos"
+          className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-bi-navy shadow-2xs transition-colors hover:bg-slate-50"
+        >
+          {medsosIncomplete || hasRejectedMedsos ? "Lengkapi" : "Lihat"}
+        </Link>
+      </div>
     </section>
   );
 }
-

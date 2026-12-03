@@ -2,13 +2,10 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { BadgeCheck, GraduationCap, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
-import {
-  ScoreOverviewCard,
-  type ScoringConfigSummary,
-} from "@/components/dashboard/ScoreOverviewCard";
+import { HeroDashboardCard } from "@/components/dashboard/HeroDashboardCard";
+import type { ScoringConfigSummary } from "@/components/dashboard/ScoreOverviewCard";
 import {
   PriorityTasksCard,
   type TodayUnattendedEvent,
@@ -52,10 +49,12 @@ function getJakartaDateContext(now = new Date()) {
   const todayDate = `${year}-${month}-${day}`;
 
   const periodMonthLabel = new Intl.DateTimeFormat("id-ID", {
-    month: "long",
+    month: "short",
     year: "numeric",
     timeZone: "Asia/Jakarta",
-  }).format(now);
+  })
+    .format(now)
+    .toUpperCase();
 
   return {
     nowIso: now.toISOString(),
@@ -81,11 +80,14 @@ function matchesAudience(
 function DashboardSkeleton() {
   return (
     <div className="space-y-5">
-      <div className="h-28 animate-pulse rounded-2xl bg-slate-200/80" />
-      <div className="h-60 animate-pulse rounded-2xl bg-slate-200/70" />
+      <div className="h-48 animate-pulse rounded-2xl bg-slate-200/80" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="h-24 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-24 animate-pulse rounded-2xl bg-slate-200/70" />
+      </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="h-52 animate-pulse rounded-2xl bg-slate-200/70" />
-        <div className="h-52 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-60 animate-pulse rounded-2xl bg-slate-200/70" />
+        <div className="h-60 animate-pulse rounded-2xl bg-slate-200/70" />
       </div>
     </div>
   );
@@ -127,7 +129,7 @@ async function DashboardContent() {
   } = getJakartaDateContext();
 
   const [
-    scoreRes,
+    allScoresRes,
     configRes,
     eventsRes,
     specificTargetsRes,
@@ -140,8 +142,8 @@ async function DashboardContent() {
     supabase
       .from("v_member_scores")
       .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle(),
+      .order("total_score", { ascending: false })
+      .order("full_name", { ascending: true }),
     supabase
       .from("scoring_configs")
       .select(
@@ -165,7 +167,7 @@ async function DashboardContent() {
       .eq("user_id", user.id),
     supabase
       .from("medsos_targets")
-      .select("id")
+      .select("id, account_name")
       .eq("is_active", true),
     supabase
       .from("medsos_reports")
@@ -192,6 +194,11 @@ async function DashboardContent() {
       .order("created_at", { ascending: false })
       .limit(10),
   ]);
+
+  const allScores = allScoresRes.data ?? [];
+  const rankIndex = allScores.findIndex((s) => s.user_id === user.id);
+  const myScore = rankIndex >= 0 ? allScores[rankIndex] : null;
+  const rankPosition = rankIndex >= 0 ? rankIndex + 1 : null;
 
   const scoringConfig: ScoringConfigSummary =
     configRes.data ?? DEFAULT_SCORING_CONFIG;
@@ -253,9 +260,8 @@ async function DashboardContent() {
     });
 
   // Status laporan medsos wajib bulan berjalan
-  const activeTargetIds = new Set(
-    (medsosTargetsRes.data ?? []).map((t) => t.id)
-  );
+  const activeTargets = medsosTargetsRes.data ?? [];
+  const activeTargetIds = new Set(activeTargets.map((t) => t.id));
   const reportsThisMonth = medsosReportsRes.data ?? [];
   const completedTargetIds = new Set(
     reportsThisMonth
@@ -267,6 +273,9 @@ async function DashboardContent() {
       )
       .map((r) => r.target_id as string)
   );
+  const missingAccountNames = activeTargets
+    .filter((t) => !completedTargetIds.has(t.id))
+    .map((t) => t.account_name);
   const rejectedCount = reportsThisMonth.filter(
     (r) => r.verification_status === "rejected"
   ).length;
@@ -276,6 +285,7 @@ async function DashboardContent() {
     totalTargets: activeTargetIds.size,
     submittedCount: completedTargetIds.size,
     rejectedCount,
+    missingAccountNames,
   };
 
   // Pengumuman sesuai divisi anggota
@@ -323,58 +333,38 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-5">
-      {/* Header Profil Ringkas */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-              <BadgeCheck className="h-3.5 w-3.5" />
-              <span>
-                {profile.status === "active"
-                  ? "Anggota Aktif GenBI UMP"
-                  : "Alumni / Nonaktif"}
-              </span>
-            </div>
-            <h1 className="mt-2 text-xl font-bold tracking-tight text-bi-navy sm:text-2xl">
-              Halo, {profile.full_name}
-            </h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 sm:text-sm">
-              <span className="font-mono font-medium text-slate-800">
-                NIM {profile.nim}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <GraduationCap className="h-4 w-4 text-genbi-blue" />
-                {profile.degree} - {profile.prodi_name}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Users className="h-4 w-4 text-genbi-gold" />
-                Divisi {profile.division} · Angkatan {profile.batch_year}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Banner Instal PWA Khusus Mobile (Desktop sudah tersedia di sidebar) */}
+      <div className="md:hidden">
+        <PwaInstallPrompt />
+      </div>
 
-      {/* Banner Instal Aplikasi PWA */}
-      <PwaInstallPrompt />
-
-      {/* Kartu Skor Keaktifan */}
-      <ScoreOverviewCard
-        userId={user.id}
-        initialScore={scoreRes.data ?? null}
+      {/* Hero Sambutan + Skor Keaktifan Terpadu */}
+      <HeroDashboardCard
+        key={profile.id}
+        profile={{
+          id: profile.id,
+          nim: profile.nim,
+          full_name: profile.full_name,
+          degree: profile.degree,
+          prodi_name: profile.prodi_name,
+          division: profile.division,
+        }}
+        initialScore={myScore}
+        rankPosition={rankPosition}
         config={scoringConfig}
       />
 
-      {/* Tugas Prioritas */}
+      {/* Baris Tugas Prioritas (2 Kolom) */}
       <PriorityTasksCard
         todayEvents={todayUnattendedEvents}
         medsosStatus={medsosStatus}
       />
 
-      {/* Grid Papan Pengumuman & Polling Aktif */}
+      {/* Grid Papan Pengumuman & Polling Aktif (2 Kolom) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <AnnouncementsCard announcements={visibleAnnouncements} />
         <ActivePollsCard
+          key={user.id}
           userId={user.id}
           polls={activePollsData}
           initialVotes={initialVotes}
@@ -394,4 +384,3 @@ export default function MemberDashboardPage() {
     </Suspense>
   );
 }
-
