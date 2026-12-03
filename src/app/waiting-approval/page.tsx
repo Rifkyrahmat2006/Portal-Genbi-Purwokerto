@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Clock,
   XCircle,
@@ -28,8 +27,6 @@ type ProfileSummary = Pick<
 >;
 
 export default function WaitingApprovalPage() {
-  const router = useRouter();
-
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
@@ -66,15 +63,14 @@ export default function WaitingApprovalPage() {
         if (cancelled) return;
 
         if (result.unauthenticated) {
-          router.replace("/login");
+          window.location.replace("/login");
           return;
         }
 
         if (result.profile) {
           setProfile(result.profile);
           if (result.profile.status === "active") {
-            router.replace("/dashboard");
-            router.refresh();
+            window.location.replace("/dashboard");
             return;
           }
         }
@@ -90,7 +86,7 @@ export default function WaitingApprovalPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadProfileData, router]);
+  }, [loadProfileData]);
 
   async function handleCheckStatus() {
     setChecking(true);
@@ -99,7 +95,7 @@ export default function WaitingApprovalPage() {
       const result = await loadProfileData();
 
       if (result.unauthenticated) {
-        router.replace("/login");
+        window.location.replace("/login");
         return;
       }
 
@@ -107,8 +103,7 @@ export default function WaitingApprovalPage() {
         setProfile(result.profile);
         if (result.profile.status === "active") {
           setStatusNotice("Akun Anda sudah disetujui! Mengalihkan ke portal...");
-          router.replace("/dashboard");
-          router.refresh();
+          window.location.replace("/dashboard");
           return;
         }
         setStatusNotice(
@@ -131,8 +126,7 @@ export default function WaitingApprovalPage() {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } finally {
       setSigningOut(false);
     }

@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
@@ -31,8 +30,6 @@ const BATCH_YEARS = [
 ];
 
 export default function RegisterPage() {
-  const router = useRouter();
-
   const [nim, setNim] = useState("");
   const [fullName, setFullName] = useState("");
   const [facultyCode, setFacultyCode] = useState("");
@@ -208,8 +205,7 @@ export default function RegisterPage() {
       setSuccessMessage(
         "Pendaftaran berhasil! Mengalihkan ke halaman status persetujuan..."
       );
-      router.replace("/waiting-approval");
-      router.refresh();
+      window.location.replace("/waiting-approval");
     } catch {
       setErrorMessage(
         "Terjadi kesalahan jaringan saat mendaftar. Periksa koneksi Anda dan coba lagi."

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, LogIn, AlertCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -13,8 +12,6 @@ import {
 import { AuthBrandHeader } from "@/components/auth/AuthBrandHeader";
 
 export default function LoginPage() {
-  const router = useRouter();
-
   const [nim, setNim] = useState("");
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
@@ -61,11 +58,10 @@ export default function LoginPage() {
         profile.status === "pending" ||
         profile.status === "rejected"
       ) {
-        router.replace("/waiting-approval");
+        window.location.replace("/waiting-approval");
       } else {
-        router.replace("/dashboard");
+        window.location.replace("/dashboard");
       }
-      router.refresh();
     } catch {
       setErrorMessage(
         "Terjadi gangguan koneksi saat masuk. Silakan coba beberapa saat lagi."
