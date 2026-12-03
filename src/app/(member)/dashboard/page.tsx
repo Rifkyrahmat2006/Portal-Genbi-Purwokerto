@@ -139,11 +139,7 @@ async function DashboardContent() {
     announcementsRes,
     pollsRes,
   ] = await Promise.all([
-    supabase
-      .from("v_member_scores")
-      .select("*")
-      .order("total_score", { ascending: false })
-      .order("full_name", { ascending: true }),
+    supabase.rpc("get_leaderboard_scores"),
     supabase
       .from("scoring_configs")
       .select(
@@ -195,7 +191,15 @@ async function DashboardContent() {
       .limit(10),
   ]);
 
-  const allScores = allScoresRes.data ?? [];
+  let allScores = allScoresRes.data ?? [];
+  if (allScoresRes.error) {
+    const { data: fallbackScores } = await supabase
+      .from("v_member_scores")
+      .select("*")
+      .order("total_score", { ascending: false })
+      .order("full_name", { ascending: true });
+    allScores = fallbackScores ?? [];
+  }
   const rankIndex = allScores.findIndex((s) => s.user_id === user.id);
   const myScore = rankIndex >= 0 ? allScores[rankIndex] : null;
   const rankPosition = rankIndex >= 0 ? rankIndex + 1 : null;

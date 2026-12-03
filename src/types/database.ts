@@ -785,6 +785,28 @@ export interface Database {
       };
     };
     Functions: {
+      get_leaderboard_scores: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          user_id: string;
+          nim: string;
+          full_name: string;
+          faculty_name: string;
+          prodi_name: string;
+          division: string;
+          avatar_url: string | null;
+          hadir_count: number;
+          medsos_wajib_count: number;
+          medsos_pribadi_count: number;
+          achievement_count: number;
+          poll_vote_count: number;
+          score_attendance: number;
+          score_medsos: number;
+          score_achievement: number;
+          score_participation: number;
+          total_score: number;
+        }[];
+      };
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;

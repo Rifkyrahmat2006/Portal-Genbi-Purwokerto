@@ -35,11 +35,7 @@ async function LeaderboardLoader() {
   }
 
   const [scoresRes, configRes] = await Promise.all([
-    supabase
-      .from("v_member_scores")
-      .select("*")
-      .order("total_score", { ascending: false })
-      .order("full_name", { ascending: true }),
+    supabase.rpc("get_leaderboard_scores"),
     supabase
       .from("scoring_configs")
       .select("period_name")
@@ -48,12 +44,22 @@ async function LeaderboardLoader() {
       .maybeSingle(),
   ]);
 
+  let scores = scoresRes.data ?? [];
+  if (scoresRes.error) {
+    const { data: fallbackScores } = await supabase
+      .from("v_member_scores")
+      .select("*")
+      .order("total_score", { ascending: false })
+      .order("full_name", { ascending: true });
+    scores = fallbackScores ?? [];
+  }
+
   return (
     <MemberLeaderboardClient
       currentUserId={user.id}
       currentUserDivision={profile.division}
       periodName={configRes.data?.period_name ?? "2026/2027"}
-      scores={scoresRes.data ?? []}
+      scores={scores}
     />
   );
 }
