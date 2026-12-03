@@ -34,10 +34,14 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
+      { url: "/icons/pwa-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/pwa-512.png", sizes: "512x512", type: "image/png" },
       { url: "/icons/logo%20genbi.png", type: "image/png" },
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
     ],
-    apple: [{ url: "/icons/logo%20genbi.png", type: "image/png" }],
+    shortcut: ["/icons/pwa-192.png"],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 
