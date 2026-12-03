@@ -4,13 +4,16 @@ import { useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   ImagePlus,
   Loader2,
+  MapPin,
   Send,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadCompressedProofImage } from "@/lib/image-upload";
 import { formatWibDateRange } from "@/lib/event-helpers";
+import { buildGoogleMapsUrl } from "@/lib/geo-helpers";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
 import type { EventCategory } from "@/types/database";
 
@@ -19,6 +22,8 @@ export interface EligibleManualEvent {
   title: string;
   category: EventCategory;
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   start_time: string;
   end_time: string;
 }
@@ -193,6 +198,36 @@ export function ManualAttendanceTab({
                 </option>
               ))}
             </select>
+            {(() => {
+              const selectedEv = eligibleEvents.find(
+                (ev) => ev.id === selectedEventId
+              );
+              if (!selectedEv) return null;
+              const mapsUrl = buildGoogleMapsUrl(
+                selectedEv.latitude,
+                selectedEv.longitude,
+                selectedEv.location
+              );
+              return (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-genbi-blue" />
+                    <span>{selectedEv.location}</span>
+                  </p>
+                  {mapsUrl && (
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-genbi-blue hover:bg-blue-100 hover:text-bi-navy"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>Lihat Lokasi di Google Maps</span>
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div>

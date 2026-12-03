@@ -5,7 +5,9 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  Clock,
   Crosshair,
+  ExternalLink,
   Loader2,
   Lock,
   MapPin,
@@ -16,8 +18,9 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadCompressedProofImage } from "@/lib/image-upload";
-import { formatWibDateRange } from "@/lib/event-helpers";
+import { formatWibDateRange, formatWibDateTime } from "@/lib/event-helpers";
 import {
+  buildGoogleMapsUrl,
   calculateDistanceMeters,
   formatDistanceMeters,
 } from "@/lib/geo-helpers";
@@ -38,6 +41,7 @@ export interface SelfieEligibleEvent {
 
 interface SelfieAttendanceTabProps {
   userId: string;
+  serverNowIso: string;
   eligibleEvents: SelfieEligibleEvent[];
   initialEventId?: string | null;
   onAttendanceRecorded: (item: AttendanceHistoryItem) => void;
@@ -97,12 +101,22 @@ function getFriendlyCameraError(err: unknown): string {
 
 export function SelfieAttendanceTab({
   userId,
+  serverNowIso,
   eligibleEvents,
   initialEventId,
   onAttendanceRecorded,
 }: SelfieAttendanceTabProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const [nowMs, setNowMs] = useState<number>(() => Date.parse(serverNowIso));
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const defaultEventId = useMemo(() => {
     if (
@@ -111,8 +125,13 @@ export function SelfieAttendanceTab({
     ) {
       return initialEventId;
     }
-    return eligibleEvents[0]?.id ?? "";
-  }, [eligibleEvents, initialEventId]);
+    const ongoing = eligibleEvents.find((ev) => {
+      const start = Date.parse(ev.start_time);
+      const end = Date.parse(ev.end_time);
+      return nowMs >= start && nowMs <= end;
+    });
+    return ongoing?.id ?? eligibleEvents[0]?.id ?? "";
+  }, [eligibleEvents, initialEventId, nowMs]);
 
   const [selectedEventId, setSelectedEventId] = useState(defaultEventId);
   const selectedEvent = useMemo(
@@ -198,6 +217,13 @@ export function SelfieAttendanceTab({
   const hasEventCoords =
     selectedEvent?.latitude != null && selectedEvent?.longitude != null;
 
+  const isBeforeStart =
+    selectedEvent != null && nowMs < Date.parse(selectedEvent.start_time);
+  const isAfterEnd =
+    selectedEvent != null && nowMs > Date.parse(selectedEvent.end_time);
+  const isEventOpenNow =
+    selectedEvent != null && !isBeforeStart && !isAfterEnd;
+
   const isWithinRadius =
     distanceMeters != null &&
     selectedEvent != null &&
@@ -224,6 +250,15 @@ export function SelfieAttendanceTab({
     setCameraError(null);
     setSubmitError(null);
     setSubmitSuccess(null);
+
+    if (!isEventOpenNow && selectedEvent) {
+      setGpsError(
+        isBeforeStart
+          ? `Absensi belum dibuka. Kegiatan dimulai pada ${formatWibDateTime(selectedEvent.start_time)}.`
+          : `Waktu absensi telah berakhir pada ${formatWibDateTime(selectedEvent.end_time)}.`
+      );
+      return;
+    }
 
     if (typeof window !== "undefined" && !window.isSecureContext) {
       setGpsError(
@@ -301,6 +336,13 @@ export function SelfieAttendanceTab({
     setCameraError(null);
     setSubmitError(null);
     clearCapturedPhoto();
+
+    if (!isEventOpenNow) {
+      setCameraError(
+        "Absensi belum dibuka atau waktu kegiatan sudah berakhir. Kamera hanya terbuka selama jadwal acara berlangsung."
+      );
+      return;
+    }
 
     if (!isWithinRadius) {
       setCameraError(
@@ -539,13 +581,75 @@ export function SelfieAttendanceTab({
                 ))}
               </select>
               {selectedEvent && (
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                  <MapPin className="h-3.5 w-3.5 text-genbi-blue" />
-                  <span>
-                    {selectedEvent.location} · Radius maksimal{" "}
-                    <strong>{selectedEvent.radius_meters} m</strong>
-                  </span>
-                </p>
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-genbi-blue" />
+                      <span>
+                        {selectedEvent.location} · Radius maksimal{" "}
+                        <strong>{selectedEvent.radius_meters} m</strong>
+                      </span>
+                    </p>
+
+                    {(() => {
+                      const mapsUrl = buildGoogleMapsUrl(
+                        selectedEvent.latitude,
+                        selectedEvent.longitude,
+                        selectedEvent.location
+                      );
+                      if (!mapsUrl) return null;
+                      return (
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-genbi-blue transition-colors hover:bg-blue-100 hover:text-bi-navy"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Buka Lokasi di Google Maps</span>
+                        </a>
+                      );
+                    })()}
+                  </div>
+
+                  {isBeforeStart && (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        <strong>Absensi Belum Dibuka.</strong> Absensi selfie
+                        hanya dapat dilakukan saat acara berlangsung, mulai{" "}
+                        <strong>
+                          {formatWibDateTime(selectedEvent.start_time)}
+                        </strong>
+                        .
+                      </span>
+                    </div>
+                  )}
+
+                  {isAfterEnd && (
+                    <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                      <span>
+                        <strong>Waktu Absensi Telah Berakhir.</strong> Kegiatan
+                        ini selesai pada{" "}
+                        <strong>
+                          {formatWibDateTime(selectedEvent.end_time)}
+                        </strong>
+                        .
+                      </span>
+                    </div>
+                  )}
+
+                  {isEventOpenNow && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>
+                        Absensi sedang dibuka hingga{" "}
+                        {formatWibDateTime(selectedEvent.end_time)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
@@ -565,7 +669,7 @@ export function SelfieAttendanceTab({
                 <button
                   type="button"
                   onClick={checkGpsLocation}
-                  disabled={locating || !hasEventCoords}
+                  disabled={!isEventOpenNow || locating || !hasEventCoords}
                   className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-bi-navy px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-genbi-blue disabled:opacity-60"
                 >
                   {locating ? (
@@ -642,7 +746,7 @@ export function SelfieAttendanceTab({
                   </p>
                 </div>
 
-                {isWithinRadius && !capturedPreviewUrl && (
+                {isEventOpenNow && isWithinRadius && !capturedPreviewUrl && (
                   <div className="flex flex-wrap gap-2">
                     {cameraActive && (
                       <button
@@ -687,7 +791,8 @@ export function SelfieAttendanceTab({
               </div>
 
               {/* Pilihan Perangkat Kamera (berguna di Laptop yang punya >1 kamera / OBS Virtual Camera) */}
-              {isWithinRadius &&
+              {isEventOpenNow &&
+                isWithinRadius &&
                 cameraActive &&
                 videoDevices.length > 1 &&
                 !capturedPreviewUrl && (
@@ -729,16 +834,24 @@ export function SelfieAttendanceTab({
                 </div>
               )}
 
-              {!isWithinRadius ? (
+              {!isEventOpenNow || !isWithinRadius ? (
                 <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
                   <Lock className="h-8 w-8 text-slate-400" />
                   <p className="mt-2 text-sm font-semibold text-slate-700">
-                    Kamera Terkunci
+                    {!isEventOpenNow
+                      ? isBeforeStart
+                        ? "Absensi Belum Dibuka"
+                        : "Absensi Sudah Ditutup"
+                      : "Kamera Terkunci"}
                   </p>
                   <p className="mt-1 max-w-sm text-xs">
-                    {gpsReading
-                      ? "Anda berada di luar radius lokasi acara, sehingga absensi tidak diizinkan."
-                      : "Tekan tombol Cek Lokasi Saya terlebih dahulu untuk memastikan Anda berada di sekitar lokasi acara."}
+                    {!isEventOpenNow && selectedEvent
+                      ? isBeforeStart
+                        ? `Kamera dan verifikasi GPS baru dibuka saat waktu kegiatan dimulai (${formatWibDateTime(selectedEvent.start_time)}).`
+                        : `Kegiatan sudah berakhir pada ${formatWibDateTime(selectedEvent.end_time)}, sehingga absensi selfie tidak tersedia.`
+                      : gpsReading
+                        ? "Anda berada di luar radius lokasi acara, sehingga absensi tidak diizinkan."
+                        : "Tekan tombol Cek Lokasi Saya terlebih dahulu untuk memastikan Anda berada di sekitar lokasi acara."}
                   </p>
                 </div>
               ) : capturedPreviewUrl ? (

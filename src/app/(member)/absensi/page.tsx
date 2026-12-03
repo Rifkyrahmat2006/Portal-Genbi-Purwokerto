@@ -40,7 +40,7 @@ async function AbsensiContentLoader() {
     supabase
       .from("attendances")
       .select(
-        "id, event_id, status, method, verification_status, checked_in_at, distance_meters, notes, admin_notes, proof_url, events(id, title, category, location, start_time, end_time)"
+        "id, event_id, status, method, verification_status, checked_in_at, distance_meters, notes, admin_notes, proof_url, events(id, title, category, location, latitude, longitude, start_time, end_time)"
       )
       .eq("user_id", user.id)
       .order("checked_in_at", { ascending: false }),
@@ -103,9 +103,12 @@ async function AbsensiContentLoader() {
       end_time: ev.end_time,
     }));
 
+  const serverNowIso = new Date().toISOString();
+
   return (
     <MemberAbsensiClient
       userId={user.id}
+      serverNowIso={serverNowIso}
       initialHistory={initialHistory}
       eligibleEvents={eligibleEvents}
     />

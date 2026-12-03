@@ -44,8 +44,28 @@ export function parseCoordinatesFromText(input: string): {
   const text = input.trim();
   if (!text) return null;
 
-  // Format link Google Maps: @-7.413611,109.2725 atau q=-7.413611,109.2725 atau teks "-7.413611, 109.2725"
-  const match = text.match(
+  // Prioritas 1: pin tempat persis pada URL Google Maps (!3d-7.413611!4d109.2725)
+  const pinMatch = text.match(
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/
+  );
+  if (pinMatch) {
+    const lat = Number.parseFloat(pinMatch[1]);
+    const lon = Number.parseFloat(pinMatch[2]);
+    if (
+      !Number.isNaN(lat) &&
+      !Number.isNaN(lon) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lon >= -180 &&
+      lon <= 180
+    ) {
+      return { latitude: lat, longitude: lon };
+    }
+  }
+
+  // Prioritas 2: @lat,lng / q=lat,lng / ll=lat,lng / center=lat%2Clng / teks "lat, lng"
+  const decoded = text.replace(/%2C/gi, ",");
+  const match = decoded.match(
     /(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/
   );
   if (!match) return null;
@@ -65,5 +85,23 @@ export function parseCoordinatesFromText(input: string): {
   }
 
   return { latitude: lat, longitude: lon };
+}
+
+/**
+ * Membuat URL Google Maps dari koordinat (atau nama lokasi sebagai fallback).
+ */
+export function buildGoogleMapsUrl(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+  fallbackLocation?: string | null
+): string | null {
+  if (latitude != null && longitude != null) {
+    return `https://www.google.com/maps?q=${latitude},${longitude}`;
+  }
+  const cleanLoc = fallbackLocation?.trim();
+  if (cleanLoc) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanLoc)}`;
+  }
+  return null;
 }
 

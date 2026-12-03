@@ -15,6 +15,7 @@ import {
   formatWibDateRange,
   formatWibDateTime,
 } from "@/lib/event-helpers";
+import { buildGoogleMapsUrl } from "@/lib/geo-helpers";
 import type {
   AttendanceMethod,
   AttendanceStatus,
@@ -38,6 +39,8 @@ export interface AttendanceHistoryItem {
     title: string;
     category: EventCategory;
     location: string;
+    latitude?: number | null;
+    longitude?: number | null;
     start_time: string;
     end_time: string;
   } | null;
@@ -159,7 +162,24 @@ export function AttendanceHistoryList({ items }: AttendanceHistoryListProps) {
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                      {item.event.location}
+                      {(() => {
+                        const mapsUrl = buildGoogleMapsUrl(
+                          item.event.latitude,
+                          item.event.longitude,
+                          item.event.location
+                        );
+                        if (!mapsUrl) return item.event.location;
+                        return (
+                          <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-genbi-blue hover:underline"
+                          >
+                            {item.event.location}
+                          </a>
+                        );
+                      })()}
                     </span>
                   </div>
                 )}

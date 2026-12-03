@@ -17,12 +17,14 @@ type AbsensiTab = "selfie" | "leave" | "history";
 
 interface MemberAbsensiClientProps {
   userId: string;
+  serverNowIso: string;
   initialHistory: AttendanceHistoryItem[];
   eligibleEvents: SelfieEligibleEvent[];
 }
 
 export function MemberAbsensiClient({
   userId,
+  serverNowIso,
   initialHistory,
   eligibleEvents,
 }: MemberAbsensiClientProps) {
@@ -111,6 +113,7 @@ export function MemberAbsensiClient({
       {activeTab === "selfie" && (
         <SelfieAttendanceTab
           userId={userId}
+          serverNowIso={serverNowIso}
           eligibleEvents={remainingEvents}
           initialEventId={eventParam}
           onAttendanceRecorded={handleRecorded}
