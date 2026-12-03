@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { Crown, Filter, Medal, Search, Trophy } from "lucide-react";
 import { umpAcademicData } from "@/lib/auth-helpers";
-import { getScorePredicate } from "@/lib/portal-helpers";
 import type { MemberScore } from "@/types/database";
 
 interface MemberLeaderboardClientProps {
@@ -121,8 +120,7 @@ export function MemberLeaderboardClient({
                 </span>
               </div>
               <p className="mt-1 text-xs font-semibold text-white">
-                Skor Total: {Number(myScoreRow.total_score).toFixed(1)} ·{" "}
-                {getScorePredicate(Number(myScoreRow.total_score)).shortLabel}
+                Skor Total: {Number(myScoreRow.total_score).toFixed(1)} / 100
               </p>
             </div>
           ) : (
@@ -171,7 +169,6 @@ export function MemberLeaderboardClient({
             const style = podiumStyles[index];
             const Icon = style.icon;
             const total = Number(member.total_score ?? 0);
-            const predicate = getScorePredicate(total);
             const isMe = member.user_id === currentUserId;
 
             return (
@@ -227,14 +224,6 @@ export function MemberLeaderboardClient({
                     / 100
                   </span>
                 </div>
-
-                <div className="mt-2">
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${predicate.badgeClass}`}
-                  >
-                    {predicate.label}
-                  </span>
-                </div>
               </article>
             );
           })}
@@ -262,7 +251,6 @@ export function MemberLeaderboardClient({
             <div className="mt-4 space-y-2.5 md:hidden">
               {filteredScores.map((row, idx) => {
                 const total = Number(row.total_score ?? 0);
-                const predicate = getScorePredicate(total);
                 const isMe = row.user_id === currentUserId;
 
                 return (
@@ -308,11 +296,9 @@ export function MemberLeaderboardClient({
                         <p className="text-base font-extrabold text-bi-navy">
                           {total.toFixed(1)}
                         </p>
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${predicate.badgeClass}`}
-                        >
-                          {predicate.grade}
-                        </span>
+                        <p className="text-[10px] font-medium text-slate-400">
+                          / 100
+                        </p>
                       </div>
                     </div>
 
@@ -365,7 +351,6 @@ export function MemberLeaderboardClient({
                 <tbody className="divide-y divide-slate-100">
                   {filteredScores.map((row, idx) => {
                     const total = Number(row.total_score ?? 0);
-                    const predicate = getScorePredicate(total);
                     const isMe = row.user_id === currentUserId;
 
                     return (
@@ -437,14 +422,12 @@ export function MemberLeaderboardClient({
                           {Number(row.score_participation).toFixed(0)}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex flex-col items-end">
+                          <div className="inline-flex items-baseline gap-1">
                             <span className="text-sm font-extrabold text-bi-navy">
                               {total.toFixed(1)}
                             </span>
-                            <span
-                              className={`mt-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${predicate.badgeClass}`}
-                            >
-                              {predicate.label}
+                            <span className="text-[11px] font-medium text-slate-400">
+                              / 100
                             </span>
                           </div>
                         </td>
