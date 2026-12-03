@@ -1,6 +1,20 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { parseCoordinatesFromText } from "@/lib/geo-helpers";
+import {
+  getFirstZodErrorMessage,
+  sanitizedTextSchema,
+} from "@/lib/validation-schemas";
+
+const resolveMapSchema = z.object({
+  input: sanitizedTextSchema({
+    min: 1,
+    max: 2000,
+    minMessage: "Teks atau link Google Maps wajib diisi.",
+    maxMessage: "Teks atau link Google Maps terlalu panjang.",
+  }),
+});
 
 const ALLOWED_GOOGLE_HOSTS = new Set([
   "maps.app.goo.gl",
@@ -79,17 +93,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      input?: unknown;
-    } | null;
-    const rawInput = typeof body?.input === "string" ? body.input.trim() : "";
+    const rawBody = await request.json().catch(() => null);
+    const parsed = resolveMapSchema.safeParse(rawBody);
 
-    if (!rawInput) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Teks atau link Google Maps wajib diisi." },
+        {
+          error: getFirstZodErrorMessage(
+            parsed.error,
+            "Teks atau link Google Maps wajib diisi."
+          ),
+        },
         { status: 400 }
       );
     }
+
+    const rawInput = parsed.data.input;
 
     const directCoords = parseCoordinatesFromText(rawInput);
     if (directCoords) {

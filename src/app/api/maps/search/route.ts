@@ -1,5 +1,18 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getFirstZodErrorMessage,
+  sanitizedTextSchema,
+} from "@/lib/validation-schemas";
+
+const mapSearchQuerySchema = z.object({
+  q: sanitizedTextSchema({
+    min: 0,
+    max: 120,
+    maxMessage: "Kata kunci pencarian lokasi maksimal 120 karakter.",
+  }),
+});
 
 export interface MapSearchResultItem {
   id: string;
@@ -60,7 +73,18 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const q = searchParams.get("q")?.trim() ?? "";
+    const parsed = mapSearchQuerySchema.safeParse({
+      q: searchParams.get("q") ?? "",
+    });
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: getFirstZodErrorMessage(parsed.error, "Query lokasi tidak valid.") },
+        { status: 400 }
+      );
+    }
+
+    const q = parsed.data.q;
 
     if (q.length < 2) {
       return NextResponse.json({ results: [] });

@@ -1,5 +1,6 @@
 import imageCompression from "browser-image-compression";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { SafeAppError } from "@/lib/security-helpers";
 import type { Database } from "@/types/database";
 
 export type ProofBucket =
@@ -10,20 +11,20 @@ export type ProofBucket =
   | "busyness-proofs";
 
 const MAX_WIDTH_OR_HEIGHT = 1280;
-const MAX_SIZE_MB = 0.4; // 400 KB
+const MAX_SIZE_MB = 0.4; // 400 KB target kompresi sisi client sebelum validasi server <= 1 MB
+const MAX_SERVER_IMAGE_BYTES = 1 * 1024 * 1024; // 1 MB
 const MAX_PDF_BYTES = 2 * 1024 * 1024; // 2 MB
 
-function sanitizeFilename(filename: string): string {
-  const parts = filename.split(".");
-  const ext = parts.length > 1 ? parts.pop()?.toLowerCase() ?? "jpg" : "jpg";
-  const baseName = parts
-    .join(".")
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
+const ALLOWED_CLIENT_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
 
-  return `${baseName || "bukti"}.${ext.replace(/[^a-z0-9]/g, "") || "jpg"}`;
+function extForImageMime(mimeType: string): string {
+  if (mimeType === "image/png") return "png";
+  if (mimeType === "image/webp") return "webp";
+  return "jpg";
 }
 
 export function isPdfPath(pathOrUrl: string | null | undefined): boolean {
@@ -33,12 +34,15 @@ export function isPdfPath(pathOrUrl: string | null | undefined): boolean {
 }
 
 /**
- * Mengompres file gambar menggunakan browser-image-compression
- * (maks. dimensi 1280px dan maks. ukuran 400KB).
+ * Mengompres file gambar di browser menggunakan browser-image-compression
+ * sebelum dikirim ke endpoint upload aman /api/upload.
  */
 export async function compressImageFile(file: File): Promise<File> {
-  if (!file.type.startsWith("image/")) {
-    throw new Error("File harus berupa gambar (JPG, PNG, atau WEBP).");
+  const mime = file.type.trim().toLowerCase();
+  if (!ALLOWED_CLIENT_IMAGE_TYPES.has(mime)) {
+    throw new SafeAppError(
+      "File harus berupa gambar JPEG, PNG, atau WEBP (format SVG/HTML tidak diizinkan)."
+    );
   }
 
   const compressed = await imageCompression(file, {
@@ -48,25 +52,58 @@ export async function compressImageFile(file: File): Promise<File> {
     initialQuality: 0.82,
   });
 
-  return new File([compressed], sanitizeFilename(file.name), {
-    type: compressed.type || file.type || "image/jpeg",
+  const targetMime = ALLOWED_CLIENT_IMAGE_TYPES.has(compressed.type)
+    ? compressed.type
+    : mime;
+  const canonicalExt = extForImageMime(targetMime);
+
+  return new File([compressed], `upload.${canonicalExt}`, {
+    type: targetMime,
   });
 }
 
-/**
- * Membuat path penyimpanan sesuai policy RLS Supabase Storage:
- * `{user_id}/{timestamp}-{filename}`
- */
-export function buildUserStoragePath(userId: string, filename: string): string {
-  const safeName = sanitizeFilename(filename);
-  return `${userId}/${Date.now()}-${safeName}`;
+async function sendToSecureUploadApi(options: {
+  bucket: ProofBucket;
+  file: File;
+  allowPdf: boolean;
+}): Promise<{ path: string; sizeBytes: number; isPdf: boolean }> {
+  const formData = new FormData();
+  formData.append("bucket", options.bucket);
+  formData.append("allowPdf", options.allowPdf ? "true" : "false");
+  formData.append("file", options.file);
+
+  const res = await fetch("/api/upload", {
+    method: "POST",
+    body: formData,
+  });
+
+  const json = (await res.json().catch(() => null)) as {
+    error?: string;
+    path?: string;
+    sizeBytes?: number;
+    isPdf?: boolean;
+  } | null;
+
+  if (!res.ok || !json?.path) {
+    throw new SafeAppError(
+      json?.error ?? "Gagal mengunggah berkas ke server. Silakan coba lagi."
+    );
+  }
+
+  return {
+    path: json.path,
+    sizeBytes:
+      typeof json.sizeBytes === "number" ? json.sizeBytes : options.file.size,
+    isPdf: Boolean(json.isPdf),
+  };
 }
 
 /**
- * Mengompres dan mengunggah gambar bukti ke Supabase Storage.
+ * Mengompres gambar di client lalu mengunggah via /api/upload
+ * (validasi magic bytes, strip metadata EXIF via sharp, & nama UUID).
  */
 export async function uploadCompressedProofImage(
-  supabase: SupabaseClient<Database>,
+  _supabase: SupabaseClient<Database>,
   options: {
     bucket: ProofBucket;
     userId: string;
@@ -74,32 +111,28 @@ export async function uploadCompressedProofImage(
   }
 ): Promise<{ path: string; compressedSizeBytes: number }> {
   const compressedFile = await compressImageFile(options.file);
-  const path = buildUserStoragePath(options.userId, compressedFile.name);
-
-  const { error } = await supabase.storage
-    .from(options.bucket)
-    .upload(path, compressedFile, {
-      cacheControl: "3600",
-      upsert: false,
-      contentType: compressedFile.type,
-    });
-
-  if (error) {
-    throw new Error(`Gagal mengunggah foto bukti: ${error.message}`);
+  if (compressedFile.size > MAX_SERVER_IMAGE_BYTES) {
+    throw new SafeAppError("Ukuran gambar setelah kompresi maksimal 1 MB.");
   }
 
+  const uploaded = await sendToSecureUploadApi({
+    bucket: options.bucket,
+    file: compressedFile,
+    allowPdf: false,
+  });
+
   return {
-    path,
-    compressedSizeBytes: compressedFile.size,
+    path: uploaded.path,
+    compressedSizeBytes: uploaded.sizeBytes,
   };
 }
 
 /**
- * Mengunggah bukti gambar (dikompres <= 400KB) atau dokumen PDF (maks. 2MB)
- * sesuai policy RLS `{user_id}/{timestamp}-{filename}`.
+ * Mengunggah bukti gambar (JPEG/PNG/WEBP <= 1MB) atau dokumen PDF (maks. 2MB)
+ * melalui jalur upload server aman /api/upload ke path `{user_id}/{uuid}.{ext}`.
  */
 export async function uploadProofFile(
-  supabase: SupabaseClient<Database>,
+  _supabase: SupabaseClient<Database>,
   options: {
     bucket: ProofBucket;
     userId: string;
@@ -107,39 +140,36 @@ export async function uploadProofFile(
     allowPdf?: boolean;
   }
 ): Promise<{ path: string; sizeBytes: number; isPdf: boolean }> {
+  const normalizedMime = options.file.type.trim().toLowerCase();
   const isPdf =
-    options.file.type === "application/pdf" ||
+    normalizedMime === "application/pdf" ||
     options.file.name.toLowerCase().endsWith(".pdf");
 
   if (isPdf) {
     if (!options.allowPdf) {
-      throw new Error("File harus berupa gambar (JPG, PNG, atau WEBP).");
+      throw new SafeAppError(
+        "File harus berupa gambar JPEG, PNG, atau WEBP."
+      );
+    }
+    if (normalizedMime && normalizedMime !== "application/pdf") {
+      throw new SafeAppError("Format file PDF tidak valid.");
     }
     if (options.file.size > MAX_PDF_BYTES) {
-      throw new Error("Ukuran file PDF maksimal 2 MB.");
+      throw new SafeAppError("Ukuran file PDF maksimal 2 MB.");
     }
 
-    const path = buildUserStoragePath(options.userId, options.file.name);
-    const { error } = await supabase.storage
-      .from(options.bucket)
-      .upload(path, options.file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: "application/pdf",
-      });
+    const normalizedPdf = new File([options.file], "document.pdf", {
+      type: "application/pdf",
+    });
 
-    if (error) {
-      throw new Error(`Gagal mengunggah file PDF: ${error.message}`);
-    }
-
-    return {
-      path,
-      sizeBytes: options.file.size,
-      isPdf: true,
-    };
+    return sendToSecureUploadApi({
+      bucket: options.bucket,
+      file: normalizedPdf,
+      allowPdf: true,
+    });
   }
 
-  const result = await uploadCompressedProofImage(supabase, {
+  const result = await uploadCompressedProofImage(_supabase, {
     bucket: options.bucket,
     userId: options.userId,
     file: options.file,
@@ -174,4 +204,3 @@ export async function getSignedProofUrl(
   }
   return data.signedUrl;
 }
-

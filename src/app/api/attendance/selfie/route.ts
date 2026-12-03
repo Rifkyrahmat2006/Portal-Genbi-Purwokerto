@@ -1,7 +1,20 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { formatWibDateTime } from "@/lib/event-helpers";
 import { calculateDistanceMeters } from "@/lib/geo-helpers";
+import {
+  getFirstZodErrorMessage,
+  proofStoragePathSchema,
+  uuidStringSchema,
+} from "@/lib/validation-schemas";
+
+const selfieAttendanceSchema = z.object({
+  eventId: uuidStringSchema,
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  proofPath: proofStoragePathSchema,
+});
 
 export async function POST(request: Request) {
   try {
@@ -18,36 +31,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      eventId?: unknown;
-      latitude?: unknown;
-      longitude?: unknown;
-      proofPath?: unknown;
-    } | null;
+    const rawBody = await request.json().catch(() => null);
+    const parsed = selfieAttendanceSchema.safeParse(rawBody);
 
-    const eventId = typeof body?.eventId === "string" ? body.eventId.trim() : "";
-    const latitude =
-      typeof body?.latitude === "number" ? body.latitude : Number.NaN;
-    const longitude =
-      typeof body?.longitude === "number" ? body.longitude : Number.NaN;
-    const proofPath =
-      typeof body?.proofPath === "string" ? body.proofPath.trim() : "";
-
-    if (
-      !eventId ||
-      Number.isNaN(latitude) ||
-      Number.isNaN(longitude) ||
-      latitude < -90 ||
-      latitude > 90 ||
-      longitude < -180 ||
-      longitude > 180 ||
-      !proofPath
-    ) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Data lokasi GPS, kegiatan, atau foto selfie tidak lengkap." },
+        {
+          error: getFirstZodErrorMessage(
+            parsed.error,
+            "Data lokasi GPS, kegiatan, atau foto selfie tidak lengkap."
+          ),
+        },
         { status: 400 }
       );
     }
+
+    const { eventId, latitude, longitude, proofPath } = parsed.data;
 
     if (!proofPath.startsWith(`${user.id}/`)) {
       return NextResponse.json(
@@ -220,7 +219,7 @@ export async function POST(request: Request) {
       }
       return NextResponse.json(
         {
-          error: `Gagal mencatat absensi: ${insertError?.message ?? "Unknown error"}`,
+          error: "Gagal mencatat absensi. Silakan coba beberapa saat lagi.",
         },
         { status: 500 }
       );
