@@ -123,6 +123,7 @@ export function MemberAbsensiClient({
       {activeTab === "leave" && (
         <ManualAttendanceTab
           userId={userId}
+          serverNowIso={serverNowIso}
           eligibleEvents={remainingEvents}
           onSubmitted={handleRecorded}
         />

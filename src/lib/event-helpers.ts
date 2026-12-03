@@ -86,3 +86,47 @@ export function formatWibDateTime(isoString: string | null | undefined): string 
   }).format(new Date(isoString))} WIB`;
 }
 
+/**
+ * Mengembalikan tanggal kalender `YYYY-MM-DD` pada zona waktu WIB (Asia/Jakarta).
+ */
+export function getWibDateKey(dateInput: Date | string | number): string {
+  const date = new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
+}
+
+export function formatWibDateLabel(isoString: string | null | undefined): string {
+  if (!isoString) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(isoString));
+}
+
+export function getEventHariHStatus(
+  startIso: string,
+  endIso: string,
+  nowInput: Date | string | number
+): "before" | "today" | "after" {
+  const todayKey = getWibDateKey(nowInput);
+  const startKey = getWibDateKey(startIso);
+  const endKey = getWibDateKey(endIso);
+
+  if (!todayKey || !startKey || !endKey) return "before";
+  if (todayKey < startKey) return "before";
+  if (todayKey > endKey) return "after";
+  return "today";
+}
+
