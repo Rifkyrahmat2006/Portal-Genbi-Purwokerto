@@ -137,36 +137,54 @@ export interface ScorePredicateInfo {
   badgeClass: string;
 }
 
-export function getScorePredicate(totalScore: number): ScorePredicateInfo {
-  if (totalScore >= 85) {
-    return {
-      grade: "A",
-      label: "Sangat Aktif (A)",
-      shortLabel: "Sangat Aktif",
-      badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-    };
-  }
-  if (totalScore >= 70) {
-    return {
-      grade: "B",
-      label: "Aktif (B)",
-      shortLabel: "Aktif",
-      badgeClass: "bg-blue-50 text-genbi-blue ring-1 ring-blue-200",
-    };
-  }
-  if (totalScore >= 55) {
-    return {
-      grade: "C",
-      label: "Cukup Aktif (C)",
-      shortLabel: "Cukup Aktif",
-      badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
-    };
-  }
-  return {
+export interface ScorePredicateRange {
+  grade: "A" | "B" | "C" | "D";
+  label: string;
+  shortLabel: string;
+  rangeLabel: string;
+  badgeClass: string;
+}
+
+export const SCORE_PREDICATE_RANGES: ScorePredicateRange[] = [
+  {
     grade: "D",
     label: "Perlu Evaluasi (D)",
     shortLabel: "Perlu Evaluasi",
+    rangeLabel: "0.00 – 54.99",
     badgeClass: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
+  },
+  {
+    grade: "C",
+    label: "Cukup Aktif (C)",
+    shortLabel: "Cukup Aktif",
+    rangeLabel: "55.00 – 69.99",
+    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+  },
+  {
+    grade: "B",
+    label: "Aktif (B)",
+    shortLabel: "Aktif",
+    rangeLabel: "70.00 – 84.99",
+    badgeClass: "bg-blue-50 text-genbi-blue ring-1 ring-blue-200",
+  },
+  {
+    grade: "A",
+    label: "Sangat Aktif (A)",
+    shortLabel: "Sangat Aktif",
+    rangeLabel: "85.00 – 100.00",
+    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+  },
+];
+
+export function getScorePredicate(totalScore: number): ScorePredicateInfo {
+  const index =
+    totalScore >= 85 ? 3 : totalScore >= 70 ? 2 : totalScore >= 55 ? 1 : 0;
+  const item = SCORE_PREDICATE_RANGES[index];
+  return {
+    grade: item.grade,
+    label: item.label,
+    shortLabel: item.shortLabel,
+    badgeClass: item.badgeClass,
   };
 }
 

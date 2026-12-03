@@ -2,42 +2,18 @@
 
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
-import { EVENT_CATEGORY_LABELS } from "@/lib/event-helpers";
 import {
   ACCOUNT_STATUS_LABELS,
-  ACHIEVEMENT_LEVEL_LABELS,
-  formatWibDateOnly,
+  SCORE_PREDICATE_RANGES,
   getScorePredicate,
 } from "@/lib/portal-helpers";
-import type {
-  AttendanceMethod,
-  AttendanceStatus,
-  EventCategory,
-  MemberScore,
-  Tables,
-} from "@/types/database";
-
-export interface ApprovedAttendanceReportItem {
-  id: string;
-  status: AttendanceStatus;
-  method: AttendanceMethod;
-  checked_in_at: string;
-  event: {
-    id: string;
-    title: string;
-    category: EventCategory;
-    location: string;
-    start_time: string;
-  } | null;
-}
+import type { MemberScore, Tables } from "@/types/database";
 
 interface PrintableRaporClientProps {
   member: Tables<"profiles">;
   score: MemberScore | null;
   scoringConfig: Tables<"scoring_configs">;
-  attendances: ApprovedAttendanceReportItem[];
-  achievements: Tables<"achievements">[];
-  ketua: { full_name: string; nim: string } | null;
+  ketua: { full_name: string; nim?: string | null } | null;
   printedDateLabel: string;
   backHref: string;
 }
@@ -46,8 +22,6 @@ export function PrintableRaporClient({
   member,
   score,
   scoringConfig,
-  attendances,
-  achievements,
   ketua,
   printedDateLabel,
   backHref,
@@ -282,114 +256,8 @@ export function PrintableRaporClient({
           </div>
         </section>
 
-        {/* Ringkasan Kehadiran Disetujui */}
-        <section className="mt-5">
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-bi-navy">
-            Ringkasan Kehadiran Kegiatan Disetujui ({attendances.length})
-          </h3>
-          {attendances.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-300 px-3 py-3 text-xs text-slate-500">
-              Belum ada catatan kehadiran kegiatan yang disetujui pada periode
-              ini.
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-300">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700">
-                    <th className="px-2.5 py-2 text-center">No</th>
-                    <th className="px-3 py-2">Tanggal</th>
-                    <th className="px-3 py-2">Nama Kegiatan</th>
-                    <th className="px-3 py-2">Kategori</th>
-                    <th className="px-3 py-2 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {attendances.slice(0, 15).map((item, idx) => (
-                    <tr key={item.id}>
-                      <td className="px-2.5 py-1.5 text-center text-slate-600">
-                        {idx + 1}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">
-                        {formatWibDateOnly(
-                          item.event?.start_time ?? item.checked_in_at
-                        )}
-                      </td>
-                      <td className="px-3 py-1.5 font-medium text-slate-900">
-                        {item.event?.title ?? "Kegiatan GenBI UMP"}
-                      </td>
-                      <td className="px-3 py-1.5 text-slate-600">
-                        {item.event
-                          ? EVENT_CATEGORY_LABELS[item.event.category]
-                          : "-"}
-                      </td>
-                      <td className="px-3 py-1.5 text-center font-semibold uppercase text-emerald-700">
-                        {item.status}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {attendances.length > 15 && (
-                <p className="border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">
-                  Menampilkan 15 kehadiran terbaru dari total {attendances.length}{" "}
-                  catatan disetujui.
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Ringkasan Prestasi Disetujui */}
-        <section className="mt-5">
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-bi-navy">
-            Daftar Prestasi Disetujui ({achievements.length})
-          </h3>
-          {achievements.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-300 px-3 py-3 text-xs text-slate-500">
-              Belum ada data prestasi yang disetujui pada periode ini.
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-300">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700">
-                    <th className="px-2.5 py-2 text-center">No</th>
-                    <th className="px-3 py-2">Tanggal</th>
-                    <th className="px-3 py-2">Prestasi / Lomba</th>
-                    <th className="px-3 py-2">Penyelenggara</th>
-                    <th className="px-3 py-2">Tingkat &amp; Capaian</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {achievements.map((ach, idx) => (
-                    <tr key={ach.id}>
-                      <td className="px-2.5 py-1.5 text-center text-slate-600">
-                        {idx + 1}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">
-                        {formatWibDateOnly(ach.event_date)}
-                      </td>
-                      <td className="px-3 py-1.5 font-medium text-slate-900">
-                        {ach.title}
-                      </td>
-                      <td className="px-3 py-1.5 text-slate-700">
-                        {ach.organizer}
-                      </td>
-                      <td className="px-3 py-1.5 font-semibold text-bi-navy">
-                        {ACHIEVEMENT_LEVEL_LABELS[ach.level]} ·{" "}
-                        {ach.rank_achieved}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
         {/* Blok Pengesahan */}
-        <footer className="mt-8 flex justify-end">
+        <footer className="mt-7 flex break-inside-avoid justify-end print:mt-6">
           <div className="w-64 text-center text-xs">
             <p className="text-slate-700">Purwokerto, {printedDateLabel}</p>
             <p className="mt-0.5 font-semibold text-slate-800">
@@ -399,10 +267,10 @@ export function PrintableRaporClient({
               Ketua Komisariat GenBI UMP
             </p>
 
-            <div className="my-12 border-b border-dashed border-slate-300" />
+            <div className="my-11 border-b border-dashed border-slate-300 print:my-10" />
 
             <p className="font-bold text-slate-900 underline underline-offset-2">
-              {ketua?.full_name ?? "Ketua Komisariat GenBI UMP"}
+              {ketua?.full_name ?? "Nur Utami Maulida"}
             </p>
             {ketua?.nim && (
               <p className="font-mono text-[11px] text-slate-500">
@@ -411,6 +279,40 @@ export function PrintableRaporClient({
             )}
           </div>
         </footer>
+
+        {/* Keterangan Rentang Nilai & Predikat */}
+        <section className="mt-6 break-inside-avoid border-t border-slate-200 pt-4 print:mt-5 print:pt-3">
+          <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+            Keterangan Predikat Skor Keaktifan (Skala 0.00 – 100.00)
+          </h3>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 print:grid-cols-4">
+            {SCORE_PREDICATE_RANGES.map((item) => {
+              const isCurrent = item.grade === predicate.grade;
+              return (
+                <div
+                  key={item.grade}
+                  className={`rounded-lg border px-2.5 py-2 text-[11px] ${
+                    isCurrent
+                      ? "border-bi-navy bg-slate-50/90"
+                      : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <span
+                    className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${item.badgeClass}`}
+                  >
+                    Predikat {item.grade}
+                  </span>
+                  <p className="mt-1.5 whitespace-nowrap font-mono text-[11px] font-bold text-slate-800">
+                    {item.rangeLabel}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-600">
+                    {item.shortLabel}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </article>
     </div>
   );

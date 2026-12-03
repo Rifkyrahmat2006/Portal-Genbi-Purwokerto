@@ -5,11 +5,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/lib/security-helpers";
-import {
-  PrintableRaporClient,
-  type ApprovedAttendanceReportItem,
-} from "@/components/rapor/PrintableRaporClient";
-import type { EventCategory } from "@/types/database";
+import { PrintableRaporClient } from "@/components/rapor/PrintableRaporClient";
 
 export const metadata: Metadata = {
   title: "Rapor Evaluasi Keaktifan",
@@ -61,14 +57,7 @@ async function RaporContentLoader({
     redirect("/dashboard");
   }
 
-  const [
-    memberRes,
-    scoreRes,
-    configRes,
-    attendancesRes,
-    achievementsRes,
-    ketuaRes,
-  ] = await Promise.all([
+  const [memberRes, scoreRes, configRes, ketuaRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
     supabase
       .from("v_member_scores")
@@ -82,25 +71,10 @@ async function RaporContentLoader({
       .limit(1)
       .maybeSingle(),
     supabase
-      .from("attendances")
-      .select(
-        "id, status, method, checked_in_at, events(id, title, category, location, start_time)"
-      )
-      .eq("user_id", userId)
-      .eq("verification_status", "approved")
-      .order("checked_in_at", { ascending: false }),
-    supabase
-      .from("achievements")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("verification_status", "approved")
-      .order("event_date", { ascending: false }),
-    supabase
       .from("profiles")
       .select("full_name, nim")
       .eq("status", "active")
-      .eq("role", "super_admin")
-      .order("created_at", { ascending: true })
+      .ilike("full_name", "%Nur Utami Maulida%")
       .limit(1)
       .maybeSingle(),
   ]);
@@ -126,28 +100,6 @@ async function RaporContentLoader({
       </div>
     );
   }
-
-  const approvedAttendances: ApprovedAttendanceReportItem[] = (
-    attendancesRes.data ?? []
-  ).map((row) => {
-    const ev = Array.isArray(row.events)
-      ? row.events[0] ?? null
-      : (row.events as {
-          id: string;
-          title: string;
-          category: EventCategory;
-          location: string;
-          start_time: string;
-        } | null);
-
-    return {
-      id: row.id,
-      status: row.status,
-      method: row.method,
-      checked_in_at: row.checked_in_at,
-      event: ev,
-    };
-  });
 
   const printedDateLabel = new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
@@ -177,9 +129,10 @@ async function RaporContentLoader({
           updated_at: "",
         }
       }
-      attendances={approvedAttendances}
-      achievements={achievementsRes.data ?? []}
-      ketua={ketuaRes.data ?? null}
+      ketua={{
+        full_name: "Nur Utami Maulida",
+        nim: ketuaRes.data?.nim ?? null,
+      }}
       printedDateLabel={printedDateLabel}
       backHref={backHref}
     />
