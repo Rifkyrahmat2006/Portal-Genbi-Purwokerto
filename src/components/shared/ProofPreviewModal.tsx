@@ -2,6 +2,7 @@
 
 import { ExternalLink, FileText, X } from "lucide-react";
 import { isPdfPath } from "@/lib/image-upload";
+import { toSafeMediaPreviewUrl } from "@/lib/security-helpers";
 
 interface ProofPreviewModalProps {
   title: string;
@@ -16,9 +17,10 @@ export function ProofPreviewModal({
   pathHint,
   onClose,
 }: ProofPreviewModalProps) {
-  if (!url) return null;
+  const safeUrl = toSafeMediaPreviewUrl(url);
+  if (!safeUrl) return null;
 
-  const isPdf = isPdfPath(pathHint) || isPdfPath(url);
+  const isPdf = isPdfPath(pathHint) || isPdfPath(safeUrl);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
@@ -30,7 +32,7 @@ export function ProofPreviewModal({
           </div>
           <div className="flex items-center gap-2">
             <a
-              href={url}
+              href={safeUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-bi-navy hover:bg-slate-100"
@@ -52,7 +54,7 @@ export function ProofPreviewModal({
         <div className="flex-1 overflow-auto bg-slate-100 p-4">
           {isPdf ? (
             <iframe
-              src={url}
+              src={safeUrl}
               title={title}
               className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white"
             />
@@ -60,7 +62,7 @@ export function ProofPreviewModal({
             <div className="flex items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={url}
+                src={safeUrl}
                 alt={title}
                 className="max-h-[72vh] w-auto rounded-xl border border-slate-200 bg-white object-contain shadow-sm"
               />
@@ -71,4 +73,3 @@ export function ProofPreviewModal({
     </div>
   );
 }
-

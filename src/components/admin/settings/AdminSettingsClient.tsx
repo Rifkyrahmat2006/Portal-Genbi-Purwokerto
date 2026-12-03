@@ -21,6 +21,7 @@ import {
   MEDSOS_PLATFORM_LABELS,
   MEDSOS_PLATFORMS,
 } from "@/lib/portal-helpers";
+import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
 import type { MedsosPlatform, Tables } from "@/types/database";
 
 interface AdminSettingsClientProps {
@@ -136,7 +137,7 @@ export function AdminSettingsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setConfigId(data.id);
       } else {
         const { data, error } = await supabase
@@ -145,7 +146,7 @@ export function AdminSettingsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setConfigId(data.id);
       }
 
@@ -157,10 +158,7 @@ export function AdminSettingsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menyimpan konfigurasi skoring.",
+        text: toSafeErrorMessage(err, "Gagal menyimpan konfigurasi skoring."),
       });
     } finally {
       setSavingConfig(false);
@@ -222,7 +220,7 @@ export function AdminSettingsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setTargets((prev) =>
           prev.map((t) => (t.id === data.id ? data : t))
         );
@@ -237,7 +235,7 @@ export function AdminSettingsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setTargets((prev) => [...prev, data]);
         setFeedback({
           type: "success",
@@ -250,10 +248,7 @@ export function AdminSettingsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menyimpan daftar target medsos.",
+        text: toSafeErrorMessage(err, "Gagal menyimpan daftar target medsos."),
       });
     } finally {
       setSavingTarget(false);
@@ -272,16 +267,13 @@ export function AdminSettingsClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       setTargets((prev) => prev.map((t) => (t.id === data.id ? data : t)));
       router.refresh();
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal mengubah status target medsos.",
+        text: toSafeErrorMessage(err, "Gagal mengubah status target medsos."),
       });
     } finally {
       setBusyTargetId(null);
@@ -298,7 +290,7 @@ export function AdminSettingsClient({
         .delete()
         .eq("id", item.id);
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       setTargets((prev) => prev.filter((t) => t.id !== item.id));
       if (editingTargetId === item.id) resetTargetForm();
       setFeedback({
@@ -309,10 +301,7 @@ export function AdminSettingsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menghapus akun target medsos.",
+        text: toSafeErrorMessage(err, "Gagal menghapus akun target medsos."),
       });
     } finally {
       setBusyTargetId(null);
@@ -655,17 +644,21 @@ export function AdminSettingsClient({
                         {item.instruction}
                       </p>
                     )}
-                    {item.account_url && (
-                      <a
-                        href={item.account_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        <span>{item.account_url}</span>
-                      </a>
-                    )}
+                    {(() => {
+                      const safeTargetUrl = toSafeHttpUrl(item.account_url);
+                      if (!safeTargetUrl) return null;
+                      return (
+                        <a
+                          href={safeTargetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>{safeTargetUrl}</span>
+                        </a>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 sm:shrink-0">

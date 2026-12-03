@@ -274,7 +274,7 @@ export function EventFormModal({
 
         if (error || !data) {
           setErrorMsg(
-            `Gagal memperbarui kegiatan: ${error?.message ?? "Unknown error"}`
+            "Gagal memperbarui kegiatan. Periksa kembali data yang diisi."
           );
           return;
         }
@@ -291,7 +291,7 @@ export function EventFormModal({
 
         if (error || !data) {
           setErrorMsg(
-            `Gagal membuat kegiatan: ${error?.message ?? "Unknown error"}`
+            "Gagal membuat kegiatan baru. Periksa kembali data yang diisi."
           );
           return;
         }

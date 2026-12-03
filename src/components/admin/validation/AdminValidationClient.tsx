@@ -29,6 +29,7 @@ import {
   formatWibDateOnly,
 } from "@/lib/portal-helpers";
 import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
+import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
 import type { Tables, VerificationStatus } from "@/types/database";
 
 type ProfileMini = Pick<
@@ -268,7 +269,7 @@ export function AdminValidationClient({
         .update(updatePayload)
         .eq("id", id);
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       if (table === "attendances") {
         setAttendances((prev) =>
@@ -309,10 +310,7 @@ export function AdminValidationClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal memperbarui status verifikasi.",
+        text: toSafeErrorMessage(err, "Gagal memperbarui status verifikasi."),
       });
     } finally {
       setBusyId(null);
@@ -678,17 +676,21 @@ export function AdminValidationClient({
                           {item.description}
                         </p>
                       )}
-                      {item.post_url && (
-                        <a
-                          href={item.post_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Buka Tautan Postingan</span>
-                        </a>
-                      )}
+                      {(() => {
+                        const safePostUrl = toSafeHttpUrl(item.post_url);
+                        if (!safePostUrl) return null;
+                        return (
+                          <a
+                            href={safePostUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Buka Tautan Postingan</span>
+                          </a>
+                        );
+                      })()}
                       {item.admin_notes && (
                         <p className="text-xs font-medium text-rose-700">
                           Catatan Revisi: {item.admin_notes}

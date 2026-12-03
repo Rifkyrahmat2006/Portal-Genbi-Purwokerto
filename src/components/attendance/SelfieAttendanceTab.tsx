@@ -24,6 +24,7 @@ import {
   calculateDistanceMeters,
   formatDistanceMeters,
 } from "@/lib/geo-helpers";
+import { toSafeErrorMessage } from "@/lib/security-helpers";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
 import type { EventCategory } from "@/types/database";
 
@@ -96,7 +97,7 @@ function getFriendlyCameraError(err: unknown): string {
   ) {
     return "Kamera sedang digunakan oleh aplikasi lain (misal Zoom/Meet/OBS) atau diblokir sistem. Tutup aplikasi lain lalu coba lagi.";
   }
-  return `Tidak dapat membuka kamera: ${message}`;
+  return "Tidak dapat membuka kamera pada perangkat ini. Pastikan izin kamera aktif dan tidak sedang dipakai aplikasi lain.";
 }
 
 export function SelfieAttendanceTab({
@@ -527,9 +528,10 @@ export function SelfieAttendanceTab({
       }
     } catch (err) {
       setSubmitError(
-        err instanceof Error
-          ? err.message
-          : "Terjadi gangguan jaringan saat mengirim absensi."
+        toSafeErrorMessage(
+          err,
+          "Terjadi gangguan jaringan saat mengirim absensi."
+        )
       );
     } finally {
       setSubmitting(false);

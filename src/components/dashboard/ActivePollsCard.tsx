@@ -132,7 +132,9 @@ export function ActivePollsCard({
         if (error.code === "23505") {
           setVoteError("Anda sudah memberikan suara pada polling ini.");
         } else {
-          setVoteError(`Gagal menyimpan suara: ${error.message}`);
+          setVoteError(
+            "Gagal menyimpan suara. Silakan muat ulang halaman dan coba lagi."
+          );
         }
         return;
       }

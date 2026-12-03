@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { parseCoordinatesFromText } from "@/lib/geo-helpers";
+import { SafeAppError, toSafeErrorMessage } from "@/lib/security-helpers";
 import type { MapSearchResultItem } from "@/app/api/maps/search/route";
 
 interface LocationMapPickerProps {
@@ -302,22 +303,23 @@ export function LocationMapPicker({
       };
 
       if (!res.ok) {
-        throw new Error(data.error ?? "Gagal mencari lokasi.");
+        throw new SafeAppError(data.error ?? "Gagal mencari lokasi.");
       }
 
       const results = data.results ?? [];
       if (results.length === 0) {
         setSearchError(
-          "Tempat spesifik tidak ditemukan di database peta terbuka. Gunakan tombol 'Cari di Google Maps' di sebelah kanan lalu tempel link lokasinya ke kotak ini."
+          "Tempat spesifik tidak ditemukan di database peta terbuka. Gunakan tombol 'Buka Google Maps' di sebelah kanan lalu tempel link lokasinya ke kotak ini."
         );
       } else {
         setSearchResults(results);
       }
     } catch (err) {
       setSearchError(
-        err instanceof Error
-          ? err.message
-          : "Pencarian lokasi gagal terhubung. Anda tetap dapat menempel link Google Maps atau menggeser pin di peta."
+        toSafeErrorMessage(
+          err,
+          "Pencarian lokasi gagal terhubung. Anda tetap dapat menempel link Google Maps atau menggeser pin di peta."
+        )
       );
     } finally {
       setSearching(false);

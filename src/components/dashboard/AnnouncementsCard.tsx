@@ -1,4 +1,5 @@
 import { ExternalLink, Megaphone, Pin } from "lucide-react";
+import { toSafeHttpUrl } from "@/lib/security-helpers";
 import type { Tables } from "@/types/database";
 
 type AnnouncementRow = Pick<
@@ -68,24 +69,29 @@ export function AnnouncementsCard({ announcements }: AnnouncementsCardProps) {
                 {item.content}
               </p>
 
-              {(item.target_type === "division" || item.attachment_url) && (
+              {(item.target_type === "division" ||
+                toSafeHttpUrl(item.attachment_url)) && (
                 <div className="mt-2.5 flex flex-wrap items-center gap-3">
                   {item.target_type === "division" && (
                     <span className="rounded-full bg-bi-navy/10 px-2 py-0.5 text-[10px] font-semibold text-bi-navy">
                       {(item.target_divisions ?? []).join(", ") || "Divisi"}
                     </span>
                   )}
-                  {item.attachment_url && (
-                    <a
-                      href={item.attachment_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:text-bi-navy hover:underline"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Lihat Lampiran</span>
-                    </a>
-                  )}
+                  {(() => {
+                    const safeUrl = toSafeHttpUrl(item.attachment_url);
+                    if (!safeUrl) return null;
+                    return (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:text-bi-navy hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Lihat Lampiran</span>
+                      </a>
+                    );
+                  })()}
                 </div>
               )}
             </article>

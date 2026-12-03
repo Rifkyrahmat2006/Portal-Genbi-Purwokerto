@@ -24,6 +24,7 @@ import {
   fromJakartaDatetimeLocal,
   toJakartaDatetimeLocal,
 } from "@/lib/event-helpers";
+import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
 import type { AudienceTargetType, Tables } from "@/types/database";
 
 type VoteMini = Pick<
@@ -176,7 +177,7 @@ export function AdminInteractionsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setAnnouncements((prev) =>
           prev
             .map((a) => (a.id === data.id ? data : a))
@@ -193,7 +194,7 @@ export function AdminInteractionsClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setAnnouncements((prev) =>
           [data, ...prev].sort(
             (a, b) => Number(b.is_pinned) - Number(a.is_pinned)
@@ -210,8 +211,7 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error ? err.message : "Gagal menyimpan pengumuman.",
+        text: toSafeErrorMessage(err, "Gagal menyimpan pengumuman."),
       });
     } finally {
       setAnnSaving(false);
@@ -230,7 +230,7 @@ export function AdminInteractionsClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       setAnnouncements((prev) =>
         prev
@@ -241,10 +241,10 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal mengubah status sematkan pengumuman.",
+        text: toSafeErrorMessage(
+          err,
+          "Gagal mengubah status sematkan pengumuman."
+        ),
       });
     } finally {
       setBusyId(null);
@@ -261,7 +261,7 @@ export function AdminInteractionsClient({
         .delete()
         .eq("id", item.id);
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       setAnnouncements((prev) => prev.filter((a) => a.id !== item.id));
       if (editingAnnId === item.id) resetAnnForm();
       setFeedback({ type: "success", text: "Pengumuman berhasil dihapus." });
@@ -269,7 +269,7 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Gagal menghapus pengumuman.",
+        text: toSafeErrorMessage(err, "Gagal menghapus pengumuman."),
       });
     } finally {
       setBusyId(null);
@@ -329,7 +329,7 @@ export function AdminInteractionsClient({
         .single();
 
       if (pollError || !createdPoll) {
-        throw new Error(pollError?.message ?? "Gagal membuat polling.");
+        throw pollError ?? new Error("poll_insert_failed");
       }
 
       const optionsPayload = cleanedOptions.map((text, index) => ({
@@ -345,7 +345,7 @@ export function AdminInteractionsClient({
 
       if (optError) {
         await supabase.from("polls").delete().eq("id", createdPoll.id);
-        throw new Error(optError.message);
+        throw optError;
       }
 
       setPolls((prev) => [createdPoll, ...prev]);
@@ -367,7 +367,7 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat polling.",
+        text: toSafeErrorMessage(err, "Gagal membuat polling."),
       });
     } finally {
       setPollSaving(false);
@@ -386,7 +386,7 @@ export function AdminInteractionsClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       setPolls((prev) => prev.map((p) => (p.id === data.id ? data : p)));
       setFeedback({
@@ -399,8 +399,7 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error ? err.message : "Gagal mengubah status polling.",
+        text: toSafeErrorMessage(err, "Gagal mengubah status polling."),
       });
     } finally {
       setBusyId(null);
@@ -413,7 +412,7 @@ export function AdminInteractionsClient({
     try {
       const supabase = createClient();
       const { error } = await supabase.from("polls").delete().eq("id", poll.id);
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       setPolls((prev) => prev.filter((p) => p.id !== poll.id));
       setOptions((prev) => prev.filter((o) => o.poll_id !== poll.id));
@@ -423,7 +422,7 @@ export function AdminInteractionsClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Gagal menghapus polling.",
+        text: toSafeErrorMessage(err, "Gagal menghapus polling."),
       });
     } finally {
       setBusyId(null);
@@ -723,17 +722,23 @@ export function AdminInteractionsClient({
                               Berakhir {formatWibDateTime(item.expires_at)}
                             </span>
                           )}
-                          {item.attachment_url && (
-                            <a
-                              href={item.attachment_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-genbi-blue hover:underline"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>Lampiran</span>
-                            </a>
-                          )}
+                          {(() => {
+                            const safeAttachment = toSafeHttpUrl(
+                              item.attachment_url
+                            );
+                            if (!safeAttachment) return null;
+                            return (
+                              <a
+                                href={safeAttachment}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-genbi-blue hover:underline"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                <span>Lampiran</span>
+                              </a>
+                            );
+                          })()}
                         </div>
                       </div>
 

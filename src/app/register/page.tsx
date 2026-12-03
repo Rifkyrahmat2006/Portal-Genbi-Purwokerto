@@ -150,7 +150,9 @@ export default function RegisterPage() {
             "NIM tidak dapat diproses oleh autentikasi Supabase. Pastikan NIM hanya terdiri dari huruf atau angka tanpa spasi."
           );
         } else {
-          setErrorMessage(`Gagal membuat akun: ${signUpError.message}`);
+          setErrorMessage(
+            "Gagal membuat akun. Periksa kembali data pendaftaran Anda dan coba lagi."
+          );
         }
         return;
       }
@@ -196,7 +198,7 @@ export default function RegisterPage() {
           setErrorMessage("NIM sudah terdaftar pada profil anggota.");
         } else {
           setErrorMessage(
-            `Akun dibuat, namun gagal menyimpan profil: ${profileError.message}`
+            "Akun berhasil dibuat, namun gagal menyimpan data profil. Silakan hubungi Admin GenBI UMP."
           );
         }
         return;
