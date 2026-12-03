@@ -122,9 +122,24 @@ export function PrintableRaporClient({
         {/* KOP SURAT RESMI */}
         <header className="border-b-4 border-double border-bi-navy pb-4">
           <div className="flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-bi-navy text-xs font-extrabold text-white ring-2 ring-genbi-gold">
-                GenBI
+            <div className="flex flex-col items-center gap-3 sm:flex-row">
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/logo%20genbi.png"
+                    alt="Logo GenBI"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/logo%20ump.png"
+                    alt="Logo UMP"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-genbi-blue">

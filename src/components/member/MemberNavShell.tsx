@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Award,
   CalendarCheck,
   Camera,
-  Home,
+  LayoutGrid,
   LogOut,
   Share2,
   ShieldCheck,
@@ -15,7 +15,8 @@ import {
   User,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { UserRole, AccountStatus } from "@/types/database";
+import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
+import type { AccountStatus, UserRole } from "@/types/database";
 
 export interface MemberNavProfile {
   id: string;
@@ -35,17 +36,15 @@ interface MemberNavShellProps {
 }
 
 const DESKTOP_NAV_ITEMS = [
-  { href: "/dashboard", label: "Beranda", icon: Home },
-  { href: "/absensi", label: "Absensi & Selfie GPS", icon: CalendarCheck },
+  { href: "/dashboard", label: "Beranda", icon: LayoutGrid },
+  { href: "/absensi", label: "Absensi", icon: CalendarCheck },
   { href: "/medsos", label: "Laporan Medsos", icon: Share2 },
   { href: "/tracking", label: "Prestasi & Kesibukan", icon: Award },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
-  { href: "/profil", label: "Profil & Rapor", icon: User },
 ] as const;
 
 export function MemberNavShell({ profile, children }: MemberNavShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
   const isAdmin =
@@ -64,8 +63,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } finally {
       setSigningOut(false);
     }
@@ -74,15 +72,31 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 md:flex">
       {/* Sidebar Desktop / Tablet (>= 768px) */}
-      <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:border-r md:border-slate-200 md:bg-white">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-bi-navy to-genbi-blue text-xs font-extrabold text-white ring-2 ring-genbi-gold/80">
-              GenBI
+      <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:border-r md:border-slate-200/80 md:bg-white">
+        {/* Brand Header */}
+        <div className="px-4 pt-5 pb-3">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/logo%20genbi.png"
+                  alt="Logo GenBI"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/logo%20ump.png"
+                  alt="Logo UMP"
+                  className="h-full w-full object-contain"
+                />
+              </div>
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-bi-navy">
-                Portal GenBI UMP
+              <p className="truncate text-sm font-extrabold text-bi-navy">
+                GenBI UMP
               </p>
               <p className="truncate text-[11px] font-medium text-slate-500">
                 KPwBI Purwokerto
@@ -91,34 +105,10 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
           </Link>
         </div>
 
-        <div className="border-b border-slate-100 px-4 py-3.5">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-2.5">
-            {profile.avatar_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={profile.avatar_url}
-                alt={profile.full_name}
-                className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
-              />
-            ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bi-navy text-xs font-bold text-white">
-                {initials || "GB"}
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">
-                {profile.full_name}
-              </p>
-              <p className="truncate text-xs text-slate-500">
-                {profile.nim} · {profile.division}
-              </p>
-            </div>
-          </div>
-        </div>
-
+        {/* Navigation Links + Quick Selfie CTA */}
         <nav
           aria-label="Navigasi Utama"
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+          className="flex-1 space-y-1 overflow-y-auto px-3.5 py-3"
         >
           {DESKTOP_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -128,9 +118,9 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
                   isActive
-                    ? "bg-bi-navy text-white shadow-sm"
+                    ? "bg-bi-navy font-semibold text-white shadow-sm"
                     : "text-slate-600 hover:bg-slate-100 hover:text-bi-navy"
                 }`}
               >
@@ -144,7 +134,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
             <div className="pt-3">
               <Link
                 href="/admin"
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-genbi-gold/50 bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-bi-navy transition-colors hover:bg-amber-100"
+                className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-genbi-gold/50 bg-amber-50 px-3.5 py-2 text-xs font-bold text-bi-navy transition-colors hover:bg-amber-100"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0 text-genbi-gold" />
                 <span>Masuk Panel Admin</span>
@@ -153,16 +143,55 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
           )}
         </nav>
 
-        <div className="border-t border-slate-100 p-3">
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            disabled={signingOut}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+        {/* Bottom User Profile & PWA Install */}
+        <div className="space-y-2.5 border-t border-slate-100 p-3.5">
+          <div
+            className={`flex items-center justify-between gap-2 rounded-xl p-2.5 transition-colors ${
+              pathname.startsWith("/profil")
+                ? "bg-blue-50 ring-1 ring-bi-navy/25"
+                : "bg-slate-50/90 hover:bg-slate-100/80"
+            }`}
           >
-            <LogOut className="h-4 w-4" />
-            <span>{signingOut ? "Keluar..." : "Keluar"}</span>
-          </button>
+            <Link
+              href="/profil"
+              title="Buka Profil & Rapor Evaluasi"
+              className="flex min-w-0 flex-1 items-center gap-2.5"
+            >
+              {profile.avatar_url ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.full_name}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
+                />
+              ) : (
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bi-navy text-xs font-bold text-white">
+                  {initials || "GB"}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-slate-900">
+                  {profile.full_name}
+                </p>
+                <p className="truncate text-[11px] text-slate-500">
+                  {profile.degree} - {profile.prodi_name}
+                </p>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              title="Keluar dari akun"
+              aria-label="Keluar dari akun"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-rose-600 disabled:opacity-60"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+
+          <PwaInstallPrompt variant="sidebar" />
         </div>
       </aside>
 
@@ -171,13 +200,28 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
         {/* Header Ringkas Mobile (< 768px) */}
         <header className="sticky top-0 z-30 border-b border-slate-200 bg-bi-navy text-white shadow-sm md:hidden">
           <div className="flex h-14 items-center justify-between gap-2 px-4">
-            <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-genbi-blue text-[11px] font-extrabold text-white ring-1 ring-genbi-gold/90">
-                GenBI
+            <Link href="/dashboard" className="flex min-w-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/logo%20genbi.png"
+                    alt="Logo GenBI"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/icons/logo%20ump.png"
+                    alt="Logo UMP"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold leading-tight">
-                  Portal GenBI UMP
+                  GenBI UMP
                 </p>
                 <p className="truncate text-[11px] text-slate-200">
                   {profile.full_name}
@@ -234,7 +278,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
         </header>
 
         {/* Area Konten Utama */}
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 pb-24 sm:px-6 md:py-8 md:pb-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 sm:px-6 md:py-7 md:pb-10">
           {children}
         </main>
       </div>
@@ -253,7 +297,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
                 : "text-slate-500"
             }`}
           >
-            <Home className="h-5 w-5" />
+            <LayoutGrid className="h-5 w-5" />
             <span>Beranda</span>
           </Link>
 
@@ -309,4 +353,3 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
     </div>
   );
 }
-

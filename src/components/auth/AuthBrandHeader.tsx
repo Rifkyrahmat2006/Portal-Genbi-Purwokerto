@@ -12,14 +12,24 @@ export function AuthBrandHeader({ title, subtitle }: AuthBrandHeaderProps) {
         href="/"
         className="group flex items-center gap-3 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-genbi-blue"
       >
-        {/* Logo Placeholder GenBI */}
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-bi-navy to-genbi-blue text-sm font-extrabold tracking-tight text-white shadow-sm ring-2 ring-genbi-gold/90">
-          GenBI
+        {/* Logo GenBI */}
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/logo%20genbi.png"
+            alt="Logo GenBI"
+            className="h-full w-full object-contain"
+          />
         </div>
-        <span className="text-slate-300 font-light text-xl">/</span>
-        {/* Logo Placeholder UMP */}
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-bi-navy/20 bg-white text-sm font-extrabold tracking-tight text-bi-navy shadow-sm">
-          UMP
+        <span className="text-xl font-light text-slate-300">/</span>
+        {/* Logo UMP */}
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/logo%20ump.png"
+            alt="Logo Universitas Muhammadiyah Purwokerto"
+            className="h-full w-full object-contain"
+          />
         </div>
       </Link>
 
@@ -35,4 +45,3 @@ export function AuthBrandHeader({ title, subtitle }: AuthBrandHeaderProps) {
     </div>
   );
 }
-

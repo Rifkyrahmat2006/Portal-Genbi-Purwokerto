@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
   CalendarCog,
@@ -44,7 +44,6 @@ const ADMIN_NAV_ITEMS = [
 
 export function AdminNavShell({ profile, children }: AdminNavShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -55,8 +54,7 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } finally {
       setSigningOut(false);
     }
@@ -121,10 +119,25 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 md:flex">
       {/* Sidebar Desktop (>= 768px) */}
       <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:border-r md:border-slate-200 md:bg-white">
-        <div className="border-b border-slate-100 px-5 py-4">
+        <div className="border-b border-slate-100 px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bi-navy text-white ring-2 ring-genbi-gold/80">
-              <ShieldCheck className="h-5 w-5 text-genbi-gold" />
+            <div className="flex shrink-0 items-center gap-1">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/logo%20genbi.png"
+                  alt="Logo GenBI"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/logo%20ump.png"
+                  alt="Logo UMP"
+                  className="h-full w-full object-contain"
+                />
+              </div>
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-bi-navy">
