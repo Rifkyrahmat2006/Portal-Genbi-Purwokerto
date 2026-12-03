@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertCircle,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Loader2,
   MapPin,
@@ -20,7 +23,25 @@ import {
 import { parseCoordinatesFromText } from "@/lib/geo-helpers";
 import type { EventCategory, Tables } from "@/types/database";
 
+const LocationMapPicker = dynamic(
+  () =>
+    import("@/components/admin/events/LocationMapPicker").then(
+      (mod) => mod.LocationMapPicker
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-500">
+        Memuat peta interaktif...
+      </div>
+    ),
+  }
+);
+
 export type AdminEventRow = Tables<"events">;
+
+const DEFAULT_UMP_LAT = -7.413611;
+const DEFAULT_UMP_LNG = 109.2725;
 
 interface EventFormModalProps {
   initialEvent: AdminEventRow | null;
@@ -46,15 +67,20 @@ export function EventFormModal({
   );
   const [location, setLocation] = useState(initialEvent?.location ?? "");
   const [latitude, setLatitude] = useState(
-    initialEvent?.latitude != null ? String(initialEvent.latitude) : ""
+    initialEvent?.latitude != null
+      ? String(initialEvent.latitude)
+      : String(DEFAULT_UMP_LAT)
   );
   const [longitude, setLongitude] = useState(
-    initialEvent?.longitude != null ? String(initialEvent.longitude) : ""
+    initialEvent?.longitude != null
+      ? String(initialEvent.longitude)
+      : String(DEFAULT_UMP_LNG)
   );
   const [radiusMeters, setRadiusMeters] = useState(
     String(initialEvent?.radius_meters ?? 100)
   );
   const [mapsPaste, setMapsPaste] = useState("");
+  const [showManualCoords, setShowManualCoords] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const [startTime, setStartTime] = useState(
@@ -79,6 +105,16 @@ export function EventFormModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const numericLat = Number.isFinite(Number.parseFloat(latitude))
+    ? Number.parseFloat(latitude)
+    : DEFAULT_UMP_LAT;
+  const numericLng = Number.isFinite(Number.parseFloat(longitude))
+    ? Number.parseFloat(longitude)
+    : DEFAULT_UMP_LNG;
+  const numericRadius = Number.isFinite(Number.parseInt(radiusMeters, 10))
+    ? Math.max(10, Number.parseInt(radiusMeters, 10))
+    : 100;
+
   function toggleDivision(divName: string) {
     setTargetDivisions((prev) =>
       prev.includes(divName)
@@ -87,13 +123,35 @@ export function EventFormModal({
     );
   }
 
-  function handleMapsPasteChange(value: string) {
+  async function handleMapsPasteChange(value: string) {
     setMapsPaste(value);
     const parsed = parseCoordinatesFromText(value);
     if (parsed) {
       setLatitude(parsed.latitude.toFixed(6));
       setLongitude(parsed.longitude.toFixed(6));
       setErrorMsg(null);
+      return;
+    }
+
+    if (/^https?:\/\//i.test(value.trim())) {
+      try {
+        const res = await fetch("/api/maps/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: value.trim() }),
+        });
+        const json = (await res.json()) as {
+          latitude?: number;
+          longitude?: number;
+        };
+        if (res.ok && json.latitude != null && json.longitude != null) {
+          setLatitude(json.latitude.toFixed(6));
+          setLongitude(json.longitude.toFixed(6));
+          setErrorMsg(null);
+        }
+      } catch {
+        // Biarkan admin melihat pesan atau menggeser pin secara manual
+      }
     }
   }
 
@@ -125,7 +183,7 @@ export function EventFormModal({
           );
         } else {
           setErrorMsg(
-            "Gagal mendapatkan koordinat GPS saat ini. Anda bisa menempelkan koordinat dari Google Maps."
+            "Gagal mendapatkan koordinat GPS saat ini. Anda bisa menggeser pin langsung pada peta."
           );
         }
       },
@@ -157,7 +215,7 @@ export function EventFormModal({
       parsedLon > 180
     ) {
       setErrorMsg(
-        "Koordinat Latitude (-90 s.d. 90) dan Longitude (-180 s.d. 180) wajib diisi agar geofencing absensi berfungsi."
+        "Pilih titik lokasi pada peta agar koordinat absensi valid."
       );
       return;
     }
@@ -248,7 +306,7 @@ export function EventFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <h2 className="text-lg font-bold text-bi-navy">
             {isEdit ? "Edit Kegiatan" : "Buat Kegiatan Baru"}
@@ -263,7 +321,10 @@ export function EventFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto p-5">
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 space-y-4 overflow-y-auto p-5"
+        >
           {errorMsg && (
             <div
               role="alert"
@@ -321,13 +382,13 @@ export function EventFormModal({
             </div>
           </div>
 
-          {/* Pengaturan Titik Lokasi GPS & Radius */}
+          {/* Pemilih Titik Lokasi Interaktif (Drag & Drop Pin di Peta) */}
           <div className="space-y-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-genbi-blue" />
                 <p className="text-sm font-bold text-bi-navy">
-                  Titik Lokasi GPS &amp; Radius Absensi
+                  Pilih Titik Lokasi di Peta
                 </p>
               </div>
               <button
@@ -350,51 +411,35 @@ export function EventFormModal({
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-600">
-                Tempel Link Google Maps / Koordinat (Opsional)
-              </label>
-              <input
-                type="text"
-                value={mapsPaste}
-                onChange={(e) => handleMapsPasteChange(e.target.value)}
-                placeholder="Contoh: -7.413611, 109.272500 atau URL Google Maps"
-                className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-genbi-blue focus:outline-none"
-              />
-            </div>
+            <LocationMapPicker
+              latitude={numericLat}
+              longitude={numericLng}
+              radiusMeters={numericRadius}
+              onChangeCoordinates={(lat, lng) => {
+                setLatitude(String(lat));
+                setLongitude(String(lng));
+              }}
+              onSelectPlaceName={(placeName) => {
+                if (!location.trim()) {
+                  setLocation(placeName);
+                }
+              }}
+            />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Latitude <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                  placeholder="-7.413611"
-                  className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs focus:border-genbi-blue focus:outline-none"
-                />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
+              <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs">
+                <p className="text-[11px] font-medium text-slate-500">
+                  Koordinat Pin Terpilih
+                </p>
+                <p className="mt-0.5 font-mono font-bold text-bi-navy">
+                  {numericLat.toFixed(6)}, {numericLng.toFixed(6)}
+                </p>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Longitude <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                  placeholder="109.272500"
-                  className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs focus:border-genbi-blue focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Radius Maks. (meter) <span className="text-red-500">*</span>
+                  Radius Toleransi Absensi (meter){" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="number"
@@ -403,9 +448,67 @@ export function EventFormModal({
                   required
                   value={radiusMeters}
                   onChange={(e) => setRadiusMeters(e.target.value)}
-                  className="mt-1 block min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-genbi-blue focus:outline-none"
+                  className="mt-1 block min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-bi-navy focus:border-genbi-blue focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowManualCoords((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:text-bi-navy"
+              >
+                {showManualCoords ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  Atau tempel link Google Maps / ubah koordinat manual
+                </span>
+              </button>
+
+              {showManualCoords && (
+                <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600">
+                      Tempel Link Google Maps / Koordinat
+                    </label>
+                    <input
+                      type="text"
+                      value={mapsPaste}
+                      onChange={(e) => handleMapsPasteChange(e.target.value)}
+                      placeholder="Contoh: -7.413611, 109.272500 atau URL Google Maps"
+                      className="mt-1 block min-h-[38px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-genbi-blue focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Latitude
+                      </label>
+                      <input
+                        type="text"
+                        value={latitude}
+                        onChange={(e) => setLatitude(e.target.value)}
+                        className="mt-1 block min-h-[38px] w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-genbi-blue focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Longitude
+                      </label>
+                      <input
+                        type="text"
+                        value={longitude}
+                        onChange={(e) => setLongitude(e.target.value)}
+                        className="mt-1 block min-h-[38px] w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-genbi-blue focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
