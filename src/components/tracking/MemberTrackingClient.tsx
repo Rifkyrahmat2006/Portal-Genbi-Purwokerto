@@ -25,6 +25,7 @@ import {
   formatWibDateOnly,
 } from "@/lib/portal-helpers";
 import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
+import { toSafeErrorMessage } from "@/lib/security-helpers";
 import type {
   AchievementLevel,
   BusynessType,
@@ -210,10 +211,11 @@ export function MemberTrackingClient({
             admin_notes: null,
           })
           .eq("id", editingAchievementId)
+          .eq("user_id", userId)
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setAchievements((prev) =>
           prev.map((a) => (a.id === data.id ? data : a))
         );
@@ -237,7 +239,7 @@ export function MemberTrackingClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setAchievements((prev) => [data, ...prev]);
         setFeedback({
           type: "success",
@@ -250,10 +252,10 @@ export function MemberTrackingClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat menyimpan data prestasi.",
+        text: toSafeErrorMessage(
+          err,
+          "Terjadi kesalahan saat menyimpan data prestasi."
+        ),
       });
     } finally {
       setAchLoading(false);
@@ -339,10 +341,11 @@ export function MemberTrackingClient({
             admin_notes: null,
           })
           .eq("id", editingBusynessId)
+          .eq("user_id", userId)
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setBusynessList((prev) =>
           prev.map((b) => (b.id === data.id ? data : b))
         );
@@ -366,7 +369,7 @@ export function MemberTrackingClient({
           .select("*")
           .single();
 
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         setBusynessList((prev) => [data, ...prev]);
         setFeedback({
           type: "success",
@@ -379,10 +382,10 @@ export function MemberTrackingClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat menyimpan data kesibukan.",
+        text: toSafeErrorMessage(
+          err,
+          "Terjadi kesalahan saat menyimpan data kesibukan."
+        ),
       });
     } finally {
       setBusyLoading(false);

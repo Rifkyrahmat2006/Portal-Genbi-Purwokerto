@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import {
   ArrowRight,
@@ -37,6 +38,34 @@ function getWibMonthBoundsIso(periodMonth: string) {
 async function AdminSummaryContent() {
   await connection();
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: myProfile } = await supabase
+    .from("profiles")
+    .select("id, role, status")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (
+    !myProfile ||
+    myProfile.status === "pending" ||
+    myProfile.status === "rejected"
+  ) {
+    redirect("/waiting-approval");
+  }
+
+  if (
+    myProfile.status !== "active" ||
+    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
+  ) {
+    redirect("/dashboard");
+  }
 
   const currentPeriodMonth = getWibPeriodMonth();
   const currentMonthLabel = formatPeriodMonthLabel(currentPeriodMonth);

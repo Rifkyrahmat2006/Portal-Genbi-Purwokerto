@@ -20,6 +20,27 @@ async function AdminEventsLoader() {
     redirect("/login");
   }
 
+  const { data: myProfile } = await supabase
+    .from("profiles")
+    .select("id, role, status")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (
+    !myProfile ||
+    myProfile.status === "pending" ||
+    myProfile.status === "rejected"
+  ) {
+    redirect("/waiting-approval");
+  }
+
+  if (
+    myProfile.status !== "active" ||
+    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
+  ) {
+    redirect("/dashboard");
+  }
+
   const { data: events } = await supabase
     .from("events")
     .select("*")

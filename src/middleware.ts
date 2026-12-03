@@ -103,6 +103,14 @@ export async function middleware(request: NextRequest) {
     if (!isAdminUser) {
       return redirectWithCookies("/dashboard", request, supabaseResponse);
     }
+
+    const isSuperAdminOnlyRoute =
+      pathname === "/admin/pengaturan" ||
+      pathname.startsWith("/admin/pengaturan/");
+
+    if (isSuperAdminOnlyRoute && profile.role !== "super_admin") {
+      return redirectWithCookies("/admin", request, supabaseResponse);
+    }
   }
 
   return supabaseResponse;

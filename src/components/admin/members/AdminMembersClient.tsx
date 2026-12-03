@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  KeyRound,
   Loader2,
   Phone,
   Search,
@@ -12,15 +13,17 @@ import {
   UserCheck,
   UserX,
   Users,
+  X,
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { umpAcademicData } from "@/lib/auth-helpers";
+import { umpAcademicData, validatePinOrPassword } from "@/lib/auth-helpers";
 import {
   ACCOUNT_STATUS_LABELS,
   USER_ROLE_LABELS,
   formatWibDateOnly,
 } from "@/lib/portal-helpers";
+import { SafeAppError, toSafeErrorMessage } from "@/lib/security-helpers";
 import type { AccountStatus, Tables, UserRole } from "@/types/database";
 
 interface AdminMembersClientProps {
@@ -51,6 +54,13 @@ export function AdminMembersClient({
   const [divisionFilter, setDivisionFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"active" | "other">("active");
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<Tables<"profiles"> | null>(
+    null
+  );
+  const [resetPinValue, setResetPinValue] = useState("");
+  const [resetPinConfirm, setResetPinConfirm] = useState("");
+  const [resettingPin, setResettingPin] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -105,6 +115,14 @@ export function AdminMembersClient({
     member: Tables<"profiles">,
     nextStatus: AccountStatus
   ) {
+    if (!isSuperAdmin && member.role === "super_admin") {
+      setFeedback({
+        type: "error",
+        text: "Admin biasa tidak diizinkan mengubah status akun Super Admin.",
+      });
+      return;
+    }
+
     setFeedback(null);
     setBusyMemberId(member.id);
     try {
@@ -124,7 +142,7 @@ export function AdminMembersClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       setMembers((prev) => prev.map((m) => (m.id === data.id ? data : m)));
       setFeedback({
@@ -135,10 +153,7 @@ export function AdminMembersClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal memperbarui status keanggotaan.",
+        text: toSafeErrorMessage(err, "Gagal memperbarui status keanggotaan."),
       });
     } finally {
       setBusyMemberId(null);
@@ -165,7 +180,7 @@ export function AdminMembersClient({
       };
 
       if (!res.ok || !json.member) {
-        throw new Error(json.error ?? "Gagal mengubah role anggota.");
+        throw new SafeAppError(json.error ?? "Gagal mengubah role anggota.");
       }
 
       setMembers((prev) =>
@@ -181,10 +196,86 @@ export function AdminMembersClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Gagal mengubah role anggota.",
+        text: toSafeErrorMessage(err, "Gagal mengubah role anggota."),
       });
     } finally {
       setBusyMemberId(null);
+    }
+  }
+
+  function openResetPinModal(member: Tables<"profiles">) {
+    setResetTarget(member);
+    setResetPinValue("");
+    setResetPinConfirm("");
+    setResetError(null);
+  }
+
+  function closeResetPinModal() {
+    setResetTarget(null);
+    setResetPinValue("");
+    setResetPinConfirm("");
+    setResetError(null);
+  }
+
+  async function handleSubmitResetPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTarget || !isSuperAdmin) return;
+    setResetError(null);
+
+    const pinCheck = validatePinOrPassword(resetPinValue);
+    if (!pinCheck.valid) {
+      setResetError(pinCheck.error ?? "PIN baru tidak valid.");
+      return;
+    }
+
+    if (resetPinValue.length > 72 || /\s/.test(resetPinValue)) {
+      setResetError(
+        "PIN / Password harus antara 6–72 karakter dan tidak mengandung spasi."
+      );
+      return;
+    }
+
+    if (resetPinValue !== resetPinConfirm) {
+      setResetError("Konfirmasi PIN baru tidak cocok.");
+      return;
+    }
+
+    setResettingPin(true);
+    try {
+      const res = await fetch("/api/admin/members/reset-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memberId: resetTarget.id,
+          newPin: resetPinValue,
+        }),
+      });
+
+      const json = (await res.json()) as {
+        error?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        throw new SafeAppError(
+          json.error ?? "Gagal mereset PIN / Password anggota."
+        );
+      }
+
+      const targetName = resetTarget.full_name;
+      closeResetPinModal();
+      setFeedback({
+        type: "success",
+        text:
+          json.message ??
+          `PIN / Password ${targetName} berhasil direset. Sampaikan PIN sementara secara privat agar anggota segera menggantinya.`,
+      });
+    } catch (err) {
+      setResetError(
+        toSafeErrorMessage(err, "Gagal mereset PIN / Password anggota.")
+      );
+    } finally {
+      setResettingPin(false);
     }
   }
 
@@ -491,32 +582,45 @@ export function AdminMembersClient({
                           </span>
                         )}
 
-                        {!isSelf && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleUpdateStatus(
-                                member,
-                                member.status === "active"
-                                  ? "inactive"
-                                  : "active"
-                              )
-                            }
-                            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
-                          >
-                            {member.status === "active" ? (
-                              <>
-                                <UserX className="h-3.5 w-3.5 text-rose-600" />
-                                <span>Nonaktifkan</span>
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                                <span>Aktifkan</span>
-                              </>
+                        {!isSelf && (isSuperAdmin || member.role !== "super_admin") && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => openResetPinModal(member)}
+                                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                              >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                <span>Reset PIN</span>
+                              </button>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleUpdateStatus(
+                                  member,
+                                  member.status === "active"
+                                    ? "inactive"
+                                    : "active"
+                                )
+                              }
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                            >
+                              {member.status === "active" ? (
+                                <>
+                                  <UserX className="h-3.5 w-3.5 text-rose-600" />
+                                  <span>Nonaktifkan</span>
+                                </>
+                              ) : (
+                                <>
+                                  <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                                  <span>Aktifkan</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </article>
@@ -614,39 +718,53 @@ export function AdminMembersClient({
                             )}
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            {isSelf ? (
+                            {isSelf ||
+                            (!isSuperAdmin && member.role === "super_admin") ? (
                               <span className="text-xs text-slate-400">-</span>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  void handleUpdateStatus(
-                                    member,
-                                    member.status === "active"
-                                      ? "inactive"
-                                      : "active"
-                                  )
-                                }
-                                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
-                                  member.status === "active"
-                                    ? "border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-                                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                }`}
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : member.status === "active" ? (
-                                  <UserX className="h-3.5 w-3.5" />
-                                ) : (
-                                  <UserCheck className="h-3.5 w-3.5" />
+                              <div className="inline-flex items-center justify-end gap-2">
+                                {isSuperAdmin && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => openResetPinModal(member)}
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-60"
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                    <span>Reset PIN</span>
+                                  </button>
                                 )}
-                                <span>
-                                  {member.status === "active"
-                                    ? "Nonaktifkan"
-                                    : "Aktifkan"}
-                                </span>
-                              </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handleUpdateStatus(
+                                      member,
+                                      member.status === "active"
+                                        ? "inactive"
+                                        : "active"
+                                    )
+                                  }
+                                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                                    member.status === "active"
+                                      ? "border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                      : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  }`}
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : member.status === "active" ? (
+                                    <UserX className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <UserCheck className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>
+                                    {member.status === "active"
+                                      ? "Nonaktifkan"
+                                      : "Aktifkan"}
+                                  </span>
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -658,6 +776,131 @@ export function AdminMembersClient({
             </>
           )}
         </section>
+      )}
+
+      {resetTarget && isSuperAdmin && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-pin-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 ring-1 ring-amber-200">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Reset PIN / Password Anggota</span>
+                </div>
+                <h2
+                  id="reset-pin-title"
+                  className="mt-2 text-lg font-bold text-bi-navy"
+                >
+                  {resetTarget.full_name}
+                </h2>
+                <p className="font-mono text-xs text-slate-500">
+                  NIM {resetTarget.nim} · Divisi {resetTarget.division}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeResetPinModal}
+                disabled={resettingPin}
+                aria-label="Tutup modal reset PIN"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+              PIN baru langsung di-hash oleh sistem autentikasi Supabase dan{" "}
+              <span className="font-semibold text-slate-800">
+                tidak pernah disimpan sebagai teks biasa (plaintext)
+              </span>
+              . Sarankan anggota mengganti PIN sementara di menu Profil setelah
+              login.
+            </p>
+
+            {resetError && (
+              <div
+                role="alert"
+                className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{resetError}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => void handleSubmitResetPin(e)}
+              className="mt-4 space-y-3"
+            >
+              <div>
+                <label
+                  htmlFor="admin-reset-pin"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  PIN / Password Baru (6–72 karakter, tanpa spasi) *
+                </label>
+                <input
+                  id="admin-reset-pin"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  maxLength={72}
+                  value={resetPinValue}
+                  onChange={(e) => setResetPinValue(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-reset-pin-confirm"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Ulangi PIN / Password Baru *
+                </label>
+                <input
+                  id="admin-reset-pin-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  maxLength={72}
+                  value={resetPinConfirm}
+                  onChange={(e) => setResetPinConfirm(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeResetPinModal}
+                  disabled={resettingPin}
+                  className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={resettingPin}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-bi-navy px-4 py-2 text-xs font-semibold text-white hover:bg-genbi-blue disabled:opacity-60"
+                >
+                  {resettingPin ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-3.5 w-3.5" />
+                  )}
+                  <span>{resettingPin ? "Mereset..." : "Simpan PIN Baru"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

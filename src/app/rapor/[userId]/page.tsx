@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isValidUuid } from "@/lib/security-helpers";
 import {
   PrintableRaporClient,
   type ApprovedAttendanceReportItem,
@@ -53,6 +54,10 @@ async function RaporContentLoader({
     (callerProfile.role === "admin" || callerProfile.role === "super_admin");
 
   if (user.id !== userId && !isCallerAdmin) {
+    redirect("/dashboard");
+  }
+
+  if (!isValidUuid(userId)) {
     redirect("/dashboard");
   }
 

@@ -27,6 +27,7 @@ import {
   USER_ROLE_LABELS,
   getScorePredicate,
 } from "@/lib/portal-helpers";
+import { toSafeErrorMessage } from "@/lib/security-helpers";
 import type { Tables } from "@/types/database";
 
 interface MemberProfileClientProps {
@@ -94,7 +95,7 @@ export function MemberProfileClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       setProfile(data);
       setFeedback({
@@ -105,10 +106,7 @@ export function MemberProfileClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal mengunggah foto profil.",
+        text: toSafeErrorMessage(err, "Gagal mengunggah foto profil."),
       });
     } finally {
       setUploadingAvatar(false);
@@ -153,7 +151,7 @@ export function MemberProfileClient({
         .select("*")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error) throw error;
       setProfile(data);
       setWhatsapp(data.whatsapp ?? "");
       setPersonalEmail(data.personal_email ?? "");
@@ -165,8 +163,7 @@ export function MemberProfileClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error ? err.message : "Gagal memperbarui data profil.",
+        text: toSafeErrorMessage(err, "Gagal memperbarui data profil."),
       });
     } finally {
       setSavingProfile(false);
@@ -190,6 +187,22 @@ export function MemberProfileClient({
       setFeedback({
         type: "error",
         text: pinCheck.error ?? "PIN baru tidak valid.",
+      });
+      return;
+    }
+
+    if (newPin.length > 72 || /\s/.test(newPin)) {
+      setFeedback({
+        type: "error",
+        text: "PIN / Password harus antara 6–72 karakter tanpa spasi.",
+      });
+      return;
+    }
+
+    if (newPin === currentPin) {
+      setFeedback({
+        type: "error",
+        text: "PIN / Password baru harus berbeda dengan PIN saat ini.",
       });
       return;
     }
@@ -225,7 +238,7 @@ export function MemberProfileClient({
       });
 
       if (updateError) {
-        throw new Error(updateError.message);
+        throw updateError;
       }
 
       setCurrentPin("");
@@ -238,10 +251,7 @@ export function MemberProfileClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat mengubah PIN.",
+        text: toSafeErrorMessage(err, "Terjadi kesalahan saat mengubah PIN."),
       });
     } finally {
       setSavingPin(false);
@@ -456,6 +466,7 @@ export function MemberProfileClient({
               <input
                 id="current-pin"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={currentPin}
                 onChange={(e) => setCurrentPin(e.target.value)}
@@ -473,8 +484,10 @@ export function MemberProfileClient({
               <input
                 id="new-pin"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={6}
+                maxLength={72}
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
@@ -491,8 +504,10 @@ export function MemberProfileClient({
               <input
                 id="confirm-pin"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={6}
+                maxLength={72}
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"

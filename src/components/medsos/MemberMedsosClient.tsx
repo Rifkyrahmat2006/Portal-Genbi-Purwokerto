@@ -26,6 +26,7 @@ import {
   formatWibDateOnly,
 } from "@/lib/portal-helpers";
 import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
+import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
 import type { MedsosPlatform, Tables } from "@/types/database";
 
 interface MemberMedsosClientProps {
@@ -208,11 +209,12 @@ export function MemberMedsosClient({
             admin_notes: null,
           })
           .eq("id", existingReport.id)
+          .eq("user_id", userId)
           .select("*")
           .single();
 
         if (error) {
-          throw new Error(error.message);
+          throw error;
         }
 
         setReports((prev) =>
@@ -235,7 +237,7 @@ export function MemberMedsosClient({
           .single();
 
         if (error) {
-          throw new Error(error.message);
+          throw error;
         }
 
         setReports((prev) => [data, ...prev]);
@@ -252,10 +254,10 @@ export function MemberMedsosClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat mengunggah laporan medsos.",
+        text: toSafeErrorMessage(
+          err,
+          "Terjadi kesalahan saat mengunggah laporan medsos."
+        ),
       });
     } finally {
       setWajibLoading(false);
@@ -339,11 +341,12 @@ export function MemberMedsosClient({
             admin_notes: null,
           })
           .eq("id", editingPribadiId)
+          .eq("user_id", userId)
           .select("*")
           .single();
 
         if (error) {
-          throw new Error(error.message);
+          throw error;
         }
 
         setReports((prev) =>
@@ -370,7 +373,7 @@ export function MemberMedsosClient({
           .single();
 
         if (error) {
-          throw new Error(error.message);
+          throw error;
         }
 
         setReports((prev) => [data, ...prev]);
@@ -385,10 +388,10 @@ export function MemberMedsosClient({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menyimpan laporan keaktifan pribadi.",
+        text: toSafeErrorMessage(
+          err,
+          "Gagal menyimpan laporan keaktifan pribadi."
+        ),
       });
     } finally {
       setPribadiLoading(false);
@@ -588,17 +591,23 @@ export function MemberMedsosClient({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                      {target.account_url && (
-                        <a
-                          href={target.account_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Buka Akun</span>
-                        </a>
-                      )}
+                      {(() => {
+                        const safeAccountUrl = toSafeHttpUrl(
+                          target.account_url
+                        );
+                        if (!safeAccountUrl) return null;
+                        return (
+                          <a
+                            href={safeAccountUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Buka Akun</span>
+                          </a>
+                        );
+                      })()}
 
                       {existing?.proof_url && (
                         <button
@@ -900,17 +909,21 @@ export function MemberMedsosClient({
                     )}
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-3">
-                      {item.post_url && (
-                        <a
-                          href={item.post_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Buka Postingan</span>
-                        </a>
-                      )}
+                      {(() => {
+                        const safePostUrl = toSafeHttpUrl(item.post_url);
+                        if (!safePostUrl) return null;
+                        return (
+                          <a
+                            href={safePostUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Buka Postingan</span>
+                          </a>
+                        );
+                      })()}
 
                       {item.proof_url && (
                         <button

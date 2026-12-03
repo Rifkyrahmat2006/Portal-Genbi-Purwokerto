@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getFirstZodErrorMessage,
+  uuidStringSchema,
+} from "@/lib/validation-schemas";
 import type { UserRole } from "@/types/database";
 
-const ALLOWED_ROLES: UserRole[] = ["member", "admin", "super_admin"];
+const updateRoleSchema = z.object({
+  memberId: uuidStringSchema,
+  role: z.enum(["member", "admin", "super_admin"], {
+    error: "Role anggota tidak valid.",
+  }),
+});
 
 export async function PATCH(request: Request) {
   try {
@@ -35,20 +45,22 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      memberId?: unknown;
-      role?: unknown;
-    };
+    const rawBody = await request.json().catch(() => null);
+    const parsed = updateRoleSchema.safeParse(rawBody);
 
-    const memberId = typeof body.memberId === "string" ? body.memberId : "";
-    const nextRole = typeof body.role === "string" ? body.role : "";
-
-    if (!memberId || !ALLOWED_ROLES.includes(nextRole as UserRole)) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Parameter anggota atau role tidak valid." },
+        {
+          error: getFirstZodErrorMessage(
+            parsed.error,
+            "Parameter anggota atau role tidak valid."
+          ),
+        },
         { status: 400 }
       );
     }
+
+    const { memberId, role: nextRole } = parsed.data;
 
     if (memberId === user.id && nextRole !== "super_admin") {
       return NextResponse.json(
@@ -69,7 +81,10 @@ export async function PATCH(request: Request) {
 
     if (error || !updated) {
       return NextResponse.json(
-        { error: error?.message ?? "Gagal memperbarui role anggota." },
+        {
+          error:
+            "Gagal memperbarui role anggota. Pastikan data valid dan Anda memiliki akses Super Admin.",
+        },
         { status: 400 }
       );
     }
