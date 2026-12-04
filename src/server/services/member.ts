@@ -23,6 +23,7 @@ import { assertActive, canSeeCampus, isAdmin, type Actor } from "../guard";
 import { visibleTo } from "../scope";
 import { assertOwnFile } from "../storage";
 import { isoDate, optionalText, optionalUrl, parse, text } from "./input";
+import { notifyValidationQueue } from "./queue-notice";
 
 const LOCKED = "Data tidak ditemukan atau sudah disetujui sehingga tidak dapat diubah.";
 const optionalId = uuidStringSchema.nullish();
@@ -164,6 +165,7 @@ export async function saveMedsosReport(actor: Actor, input: unknown) {
       .insert(medsosReports)
       .values({ id, user_id: actor.id, report_type: data.report_type, period_month: data.period_month, ...values });
   }
+  await notifyValidationQueue(actor);
   return (await readReport(id))!;
 }
 
@@ -201,6 +203,7 @@ export async function saveAchievement(actor: Actor, input: unknown) {
   } else {
     await db().insert(achievements).values({ id, user_id: actor.id, ...values });
   }
+  await notifyValidationQueue(actor);
   return (await readAchievement(id))!;
 }
 
@@ -238,6 +241,7 @@ export async function saveBusyness(actor: Actor, input: unknown) {
   } else {
     await db().insert(busynessRecords).values({ id, user_id: actor.id, ...values });
   }
+  await notifyValidationQueue(actor);
   return (await readBusyness(id))!;
 }
 

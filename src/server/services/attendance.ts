@@ -11,6 +11,7 @@ import { isDuplicateError } from "../db-errors";
 import { canSeeCampus, type Actor } from "../guard";
 import { assertOwnFile, removeFile } from "../storage";
 import { parse } from "./input";
+import { notifyValidationQueue } from "./queue-notice";
 
 export class HttpError extends SafeAppError {
   constructor(message: string, readonly status: number) {
@@ -206,6 +207,7 @@ export async function submitLeave(actor: Actor, input: unknown, now = new Date()
       verification_status: "pending",
       checked_in_at: now.toISOString(),
     });
+    await notifyValidationQueue(actor);
     return {
       message: `Pengajuan ${data.status.toUpperCase()} untuk "${event.title}" berhasil dikirim dan menunggu verifikasi Admin.`,
       attendance,

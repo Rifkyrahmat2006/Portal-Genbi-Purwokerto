@@ -31,6 +31,8 @@ import {
   type Actor,
 } from "../guard";
 import { campusIdSchema } from "./campus";
+import { audienceIds, notify } from "./notifications";
+import { formatWibDateTime } from "@/lib/event-helpers";
 import { divisions, isoTimestamp, optionalText, optionalUrl, parse, text } from "./input";
 
 const parseId = (id: unknown) => parse(uuidStringSchema, id);
@@ -61,6 +63,13 @@ const VERIFIABLE = {
   busyness_records: busynessRecords,
 } as const;
 
+const VERIFY_LABELS = {
+  attendances: ["Pengajuan absensi", "/absensi"],
+  medsos_reports: ["Laporan media sosial", "/medsos"],
+  achievements: ["Prestasi", "/tracking"],
+  busyness_records: ["Data kesibukan", "/tracking"],
+} as const;
+
 export async function verifyRecord(actor: Actor, input: unknown) {
   assertAdmin(actor);
   const data = parse(
@@ -75,7 +84,7 @@ export async function verifyRecord(actor: Actor, input: unknown) {
   const table = VERIFIABLE[data.table];
   const record = await required(
     db()
-      .select({ campus_id: profiles.campus_id })
+      .select({ campus_id: profiles.campus_id, user_id: profiles.id })
       .from(table)
       .innerJoin(profiles, eq(profiles.id, table.user_id))
       .where(eq(table.id, data.id))
@@ -89,6 +98,14 @@ export async function verifyRecord(actor: Actor, input: unknown) {
     admin_notes: data.notes,
   };
   await db().update(table).set(changes).where(eq(table.id, data.id));
+  const [label, url] = VERIFY_LABELS[data.table];
+  const outcome = data.status === "approved" ? "disetujui" : "ditolak";
+  await notify([record.user_id], {
+    title: `${label} ${outcome}`,
+    body: data.notes ? `Catatan admin: ${data.notes}` : `${label} Anda sudah ${outcome}.`,
+    url,
+    key: `validasi:${data.id}:${changes.verified_at}`,
+  });
   return changes;
 }
 
@@ -127,7 +144,14 @@ export async function saveEvent(actor: Actor, eventId: unknown, input: unknown) 
   await db()
     .insert(events)
     .values({ ...data, id, campus_id: resolveCampus(actor, campusOf(input)), created_by: actor.id });
-  return readEvent(id);
+  const created = await readEvent(id);
+  await notify(await audienceIds(created.campus_id, created.target_type, created.target_divisions, actor.id), {
+    title: "Kegiatan baru",
+    body: `${created.title} · ${formatWibDateTime(created.start_time)} · ${created.location}`,
+    url: "/absensi",
+    key: `kegiatan:${id}`,
+  });
+  return created;
 }
 
 export async function deleteEvent(actor: Actor, eventId: unknown) {
@@ -208,7 +232,14 @@ export async function saveAnnouncement(actor: Actor, announcementId: unknown, in
   await db()
     .insert(announcements)
     .values({ ...data, id, campus_id: resolveCampus(actor, campusOf(input)), created_by: actor.id });
-  return readAnnouncement(id);
+  const created = await readAnnouncement(id);
+  await notify(await audienceIds(created.campus_id, created.target_type, created.target_divisions, actor.id), {
+    title: `Pengumuman: ${created.title}`,
+    body: created.content,
+    url: "/dashboard",
+    key: `pengumuman:${id}`,
+  });
+  return created;
 }
 
 export async function setAnnouncementPinned(actor: Actor, announcementId: unknown, pinned: unknown) {
@@ -255,7 +286,14 @@ export async function createPoll(actor: Actor, input: unknown) {
     await tx.insert(polls).values({ ...fields, campus_id: campusId, id, closes_at: closes_at ?? null, is_active: true, created_by: actor.id });
     await tx.insert(pollOptions).values(optionRows);
   });
-  return { poll: await readPoll(id), options: optionRows };
+  const poll = await readPoll(id);
+  await notify(await audienceIds(poll.campus_id, poll.target_type, poll.target_divisions, actor.id), {
+    title: "Polling baru",
+    body: poll.title,
+    url: "/dashboard",
+    key: `polling:${id}`,
+  });
+  return { poll, options: optionRows };
 }
 
 export async function setPollActive(actor: Actor, pollId: unknown, active: unknown) {

@@ -144,6 +144,41 @@ export const googleAccounts = mysqlTable("google_accounts", {
   linked_at: isoDateTime("linked_at").notNull().$defaultFn(now),
 });
 
+export const notifications = mysqlTable(
+  "notifications",
+  {
+    id: id(),
+    user_id: ownerRef(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: varchar("body", { length: 300 }).notNull(),
+    url: varchar("url", { length: 200 }).notNull(),
+    // Satu kejadian hanya diberitahukan sekali ke satu orang
+    dedupe_key: varchar("dedupe_key", { length: 120 }).notNull(),
+    read_at: isoDateTime("read_at"),
+    created_at: createdAt(),
+  },
+  (t) => [unique("uq_notification_dedupe").on(t.user_id, t.dedupe_key), index("idx_notification_user").on(t.user_id, t.created_at)]
+);
+
+export const pushSubscriptions = mysqlTable(
+  "push_subscriptions",
+  {
+    // Alamat push terlalu panjang untuk indeks unik, jadi dipakai hash-nya
+    endpoint_hash: char("endpoint_hash", { length: 64 }).primaryKey(),
+    user_id: ownerRef(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: varchar("p256dh", { length: 200 }).notNull(),
+    auth: varchar("auth", { length: 100 }).notNull(),
+    created_at: createdAt(),
+  },
+  (t) => [index("idx_push_user").on(t.user_id)]
+);
+
+export const appSettings = mysqlTable("app_settings", {
+  name: varchar("name", { length: 40 }).primaryKey(),
+  value: text("value").notNull(),
+});
+
 export const sessions = mysqlTable(
   "sessions",
   {

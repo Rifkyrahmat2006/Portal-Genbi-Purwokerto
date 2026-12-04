@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { campuses, credentials, divisions, faculties, googleAccounts, profiles, studyPrograms } from "@/db/schema";
+import { campuses, credentials, divisions, faculties, googleAccounts, profiles, pushSubscriptions, studyPrograms } from "@/db/schema";
 import { normalizeWhatsapp, validateNim } from "@/lib/auth-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { pinOrPasswordSchema, uuidStringSchema } from "@/lib/validation-schemas";
@@ -17,6 +17,7 @@ import {
   type Actor,
 } from "../guard";
 import { campusIdSchema } from "./campus";
+import { adminIds, notify } from "./notifications";
 import { hashPassword, verifyPassword } from "../password";
 import { clearRateLimit, consumeRateLimit } from "../rate-limit";
 import { deleteUserSessions } from "../session-store";
@@ -117,6 +118,12 @@ export async function registerMember(input: unknown, ip: string): Promise<string
     if (isDuplicateError(error)) throw duplicateAccountError(error);
     throw error;
   }
+  await notify(await adminIds(data.campus_id), {
+    title: "Pendaftar baru",
+    body: `${data.full_name} (${data.nim}) menunggu persetujuan.`,
+    url: "/admin/anggota",
+    key: `daftar:${id}`,
+  });
   return id;
 }
 
@@ -200,6 +207,8 @@ export async function resetMemberPin(actor: Actor, input: unknown) {
   const member = await findManageableMember(actor, data.memberId);
   await writePassword(member.id, data.newPin);
   await deleteUserSessions(member.id);
+  // Perangkat lama tidak lagi menerima notifikasi akun ini
+  await db().delete(pushSubscriptions).where(eq(pushSubscriptions.user_id, member.id));
   await clearRateLimit(`login:user:${member.id}`);
   return { full_name: member.full_name, nim: member.nim };
 }
@@ -226,7 +235,7 @@ export async function setMemberStatus(actor: Actor, memberId: unknown, status: u
   const nextStatus: AccountStatus = parse(z.enum(["pending", "active", "inactive", "rejected"]), status);
   if (id === actor.id) throw new SafeAppError("Anda tidak dapat mengubah status akun Anda sendiri.");
 
-  await findManageableMember(actor, id);
+  const before = await findManageableMember(actor, id);
 
   await db()
     .update(profiles)
@@ -235,6 +244,14 @@ export async function setMemberStatus(actor: Actor, memberId: unknown, status: u
       ...(nextStatus === "active" ? { approved_by: actor.id, approved_at: new Date().toISOString() } : {}),
     })
     .where(eq(profiles.id, id));
+  if (before.status === "pending" && nextStatus === "active") {
+    await notify([id], {
+      title: "Akun Anda disetujui",
+      body: "Selamat datang di Portal GenBI. Anda sudah bisa memakai semua fitur.",
+      url: "/dashboard",
+      key: `disetujui:${id}`,
+    });
+  }
   return findMember(id);
 }
 
