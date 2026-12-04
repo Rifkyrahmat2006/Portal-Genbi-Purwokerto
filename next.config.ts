@@ -53,6 +53,9 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   devIndicators: false,
   cacheComponents: true,
+  // Hosting mematikan proses Node anak yang dipakai Turbopack untuk memproses CSS (build gagal),
+  // jadi loader dijalankan di worker thread. Pada Node >= 24.13.1 Next kembali ke proses anak.
+  experimental: { turbopackPluginRuntimeStrategy: "workerThreads" },
   // Berkas migrasi dibaca saat server menyala, jadi harus ikut ke output standalone
   outputFileTracingIncludes: { "/*": ["./drizzle/**/*"] },
   partialPrefetching: true,
