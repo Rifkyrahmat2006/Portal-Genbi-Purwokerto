@@ -18,6 +18,7 @@ import {
 import { parseBulkPrograms } from "../src/lib/bulk-programs";
 import { seedBaseline } from "../src/server/seed";
 import * as campus from "../src/server/services/campus";
+import * as google from "../src/server/services/google";
 import type { Actor } from "../src/server/guard";
 import { computeScores } from "../src/server/score-formula";
 import * as admin from "../src/server/services/admin";
@@ -111,12 +112,12 @@ describe("akun", () => {
   });
 
   it("login memeriksa PIN dan dibatasi setelah berulang gagal", async () => {
-    assert.equal((await auth.authenticate({ nim: "1000001", pin: "123456" }, "ip-b")).userId, anggota.id);
-    await assert.rejects(auth.authenticate({ nim: "tidak-ada", pin: "123456" }, "ip-b"), /salah/);
+    assert.equal((await auth.authenticate({ identifier: "1000001", pin: "123456" }, "ip-b")).userId, anggota.id);
+    await assert.rejects(auth.authenticate({ identifier: "tidak-ada", pin: "123456" }, "ip-b"), /salah/);
     for (let i = 0; i < 8; i++) {
-      await assert.rejects(auth.authenticate({ nim: "1000002", pin: "000000" }, "ip-b"), /salah/);
+      await assert.rejects(auth.authenticate({ identifier: "1000002", pin: "000000" }, "ip-b"), /salah/);
     }
-    await assert.rejects(auth.authenticate({ nim: "1000002", pin: "123456" }, "ip-b"), /Terlalu banyak/);
+    await assert.rejects(auth.authenticate({ identifier: "1000002", pin: "123456" }, "ip-b"), /Terlalu banyak/);
   });
 
   it("peran hanya bisa diubah super admin", async () => {
@@ -149,7 +150,7 @@ describe("akun", () => {
     const token = await createSession(anggota.id);
     await auth.resetMemberPin(ketua, { memberId: anggota.id, newPin: "654321" });
     assert.equal(await findActorByToken(token), null);
-    assert.ok(await auth.authenticate({ nim: "1000001", pin: "654321" }, "ip-c"));
+    assert.ok(await auth.authenticate({ identifier: "1000001", pin: "654321" }, "ip-c"));
   });
 });
 
@@ -480,6 +481,67 @@ describe("multi-kampus", () => {
   it("pemindahan data tahap 1 tidak berulang", async () => {
     await seedBaseline();
     assert.ok((await db().$count(events, isNull(events.campus_id))) > 0);
+  });
+});
+
+describe("login email dan Google", () => {
+  let budi: Actor, tono: Actor;
+  const identity = (actor: Actor, subject: string) => ({ subject, email: `${actor.nim}@ump.test` });
+
+  before(async () => {
+    budi = await makeActor("4000001");
+    tono = await makeActor("4000002");
+  });
+
+  it("masuk dengan email kampus, tidak peduli huruf besar", async () => {
+    const result = await auth.authenticate({ identifier: "4000001@UMP.test", pin: "123456" }, "ip-g");
+    assert.equal(result.userId, budi.id);
+    await assert.rejects(auth.authenticate({ identifier: "tidak@ada.test", pin: "123456" }, "ip-g"), /salah/);
+  });
+
+  it("NIM dan email berbagi satu jatah percobaan", async () => {
+    for (let i = 0; i < 4; i++) {
+      await assert.rejects(auth.authenticate({ identifier: "4000002", pin: "000000" }, "ip-h"), /salah/);
+      await assert.rejects(auth.authenticate({ identifier: "4000002@ump.test", pin: "000000" }, "ip-h"), /salah/);
+    }
+    await assert.rejects(auth.authenticate({ identifier: "4000002@ump.test", pin: "123456" }, "ip-h"), /Terlalu banyak/);
+  });
+
+  it("klaim ID token diperiksa", () => {
+    const good = {
+      iss: "https://accounts.google.com",
+      aud: "klien",
+      exp: Math.floor(Date.now() / 1000) + 600,
+      nonce: "n1",
+      sub: "123",
+      email: "A@UMP.test",
+      email_verified: true,
+    };
+    const expected = { clientId: "klien", nonce: "n1" };
+    assert.deepEqual(google.verifyClaims(good, expected), { subject: "123", email: "a@ump.test" });
+    for (const bad of [{ aud: "lain" }, { nonce: "n2" }, { exp: 1 }, { iss: "https://jahat.example" }]) {
+      assert.throws(() => google.verifyClaims({ ...good, ...bad }, expected), /gagal/);
+    }
+    assert.throws(() => google.verifyClaims({ ...good, email_verified: false }, expected), /belum-terverifikasi/);
+  });
+
+  it("login Google hanya setelah ditautkan pemiliknya", async () => {
+    await assert.rejects(google.findGoogleLogin(identity(budi, "sub-budi")), /belum-tertaut/);
+    await assert.rejects(google.linkGoogle(budi, identity(tono, "sub-budi")), /email-beda/);
+    await assert.rejects(google.linkGoogle(pendaftar, identity(pendaftar, "sub-p")), /tidak-aktif/);
+    await google.linkGoogle(budi, identity(budi, "sub-budi"));
+    assert.equal((await google.findGoogleLogin(identity(budi, "sub-budi"))).userId, budi.id);
+    // Email sama tetapi akun Google berbeda tidak diterima
+    await assert.rejects(google.findGoogleLogin(identity(budi, "sub-lain")), /belum-tertaut/);
+    await assert.rejects(google.linkGoogle(tono, identity(tono, "sub-budi")), /sudah-dipakai/);
+  });
+
+  it("ganti email kampus atau putuskan menghapus tautan", async () => {
+    await auth.setCampusEmail(pusat, budi.id, "baru-4000001@ump.test");
+    await assert.rejects(google.findGoogleLogin(identity(budi, "sub-budi")), /belum-tertaut/);
+    await google.linkGoogle(tono, identity(tono, "sub-tono"));
+    await google.unlinkGoogle(tono);
+    assert.equal(await google.getGoogleLink(tono.id), null);
   });
 });
 
