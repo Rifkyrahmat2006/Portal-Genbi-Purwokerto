@@ -60,3 +60,16 @@ Anggota masuk dengan **NIM atau email kampus** ditambah PIN. Login Google opsion
 4. Bila anggota belum punya foto profil, foto akun Google-nya disalin saat menautkan atau masuk dengan Google.
 
 Email saja tidak cukup untuk masuk lewat Google, karena email saat registrasi belum dibuktikan milik pendaftar.
+
+## Notifikasi
+
+Notifikasi tampil di lonceng aplikasi dan, bila diaktifkan anggota, sebagai notifikasi HP (Web Push).
+Kunci VAPID dibuat otomatis dan disimpan di database. Di iPhone, notifikasi HP hanya bekerja bila portal
+sudah dipasang ke layar utama (iOS 16.4+).
+
+Pengingat otomatis (kegiatan 1 jam sebelum dimulai dan 30 menit sebelum ditutup; laporan medsos tanggal
+25 dan 28 pukul 09.00 WIB) memerlukan cron setiap 15 menit:
+
+```bash
+curl -s https://alamat-portal-anda/api/cron/pengingat
+```

@@ -59,6 +59,9 @@ Google (`server/google-oauth.ts`, `server/services/google.ts`, `api/auth/google/
 
 `src/proxy.ts` redirects: no session → `/login`; pending/rejected → `/waiting-approval`; `/admin/*` needs an active admin; `/admin/pengaturan` needs super_admin. It skips `/api/*`.
 
+### Notifications
+`server/services/notifications.ts` `notify()` stores one row per recipient (unique `dedupe_key`) and sends Web Push in the background; it never throws into the caller. Pick recipients with `audienceIds()` / `adminIds()`. Reminders (`services/reminders.ts`) run from `GET /api/cron/pengingat`, unauthenticated by design because it is idempotent and rate limited. `web-push` v4 has named exports only. VAPID keys are generated into `app_settings`.
+
 ### Pages
 `(member)/*` (with `MemberNavShell`), `admin/*` (with `AdminNavShell`; `kampus` and `pengaturan` are super_admin only), and the printable `rapor/[userId]`. Each `page.tsx` is a Server Component: `await connection()`, then `requireMember()` / `requireAdminPage()`, query, and render a client component inside `<Suspense>` (required by `cacheComponents`). Live-ish data uses `hooks/useAutoRefresh.ts`.
 
