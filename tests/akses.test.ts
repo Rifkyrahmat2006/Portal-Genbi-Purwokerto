@@ -12,6 +12,8 @@ import {
   divisions,
   events,
   faculties,
+  notifications,
+  pushSubscriptions,
   profiles,
   scoringConfigs,
   studyPrograms,
@@ -20,6 +22,8 @@ import { parseBulkPrograms } from "../src/lib/bulk-programs";
 import { seedBaseline } from "../src/server/seed";
 import * as campus from "../src/server/services/campus";
 import * as google from "../src/server/services/google";
+import * as notif from "../src/server/services/notifications";
+import { runReminders } from "../src/server/services/reminders";
 import { importGoogleAvatar } from "../src/server/services/google-avatar";
 import type { Actor } from "../src/server/guard";
 import { computeScores } from "../src/server/score-formula";
@@ -569,6 +573,133 @@ describe("login email dan Google", () => {
     await google.linkGoogle(tono, identity(tono, "sub-tono"));
     await google.unlinkGoogle(tono);
     assert.equal(await google.getGoogleLink(tono.id), null);
+  });
+});
+
+describe("notifikasi", () => {
+  let ani: Actor, budiK: Actor, adminU: Actor;
+  const sent: { endpoint: string; payload: { title: string; url: string } }[] = [];
+  const device = (name: string) => ({
+    endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+    keys: { p256dh: "p".repeat(87), auth: "a".repeat(22) },
+  });
+  const inbox = async (actor: Actor) => (await notif.listNotifications(actor)).map((n) => n.title);
+  const clear = async () => {
+    await db().delete(notifications);
+    sent.length = 0;
+  };
+
+  before(async () => {
+    notif.setPushSender(async (subscription, payload) => {
+      if (subscription.endpoint.endsWith("mati")) throw Object.assign(new Error("gone"), { statusCode: 410 });
+      sent.push({ endpoint: subscription.endpoint, payload: JSON.parse(payload) });
+    });
+    ani = await makeActor("7000001");
+    budiK = await makeActor("7000002", "member", "active", { division: "Kewirausahaan" });
+    const unsoedRows = await db().select().from(profiles).where(and(eq(profiles.campus_id, "unsoed"), eq(profiles.role, "admin")));
+    adminU = (await findActorByToken(await createSession(unsoedRows[0].id)))!;
+  });
+
+  after(() => notif.setPushSender(null));
+
+  it("hanya menerima alamat layanan push resmi", async () => {
+    for (const endpoint of ["http://fcm.googleapis.com/x", "https://jahat.example/x", "https://127.0.0.1/x", "https://fcm.googleapis.com.jahat.example/x"]) {
+      await assert.rejects(notif.savePushSubscription(ani, { ...device("a"), endpoint }), /tidak didukung/);
+    }
+    await notif.savePushSubscription(ani, device("ani"));
+    await notif.savePushSubscription(ani, device("mati"));
+  });
+
+  it("pengumuman sampai ke sasaran kampus dan divisi saja", async () => {
+    await clear();
+    await admin.saveAnnouncement(pengurus, null, {
+      title: "Rapat",
+      content: "isi",
+      is_pinned: false,
+      target_type: "division",
+      target_divisions: ["Pendidikan"],
+    });
+    await notif.flushPushes();
+    assert.deepEqual(await inbox(ani), ["Pengumuman: Rapat"]);
+    assert.deepEqual(await inbox(budiK), []);
+    assert.deepEqual(await inbox(adminU), []);
+    assert.deepEqual(sent.map((s) => s.endpoint.split("/").pop()), ["ani"]);
+    // Langganan yang sudah dicabut perangkat dihapus
+    assert.equal(await db().$count(pushSubscriptions, eq(pushSubscriptions.user_id, ani.id)), 1);
+  });
+
+  it("hasil validasi ke pemilik, antrean admin sekali sehari dan hanya kampusnya", async () => {
+    await clear();
+    const input = { title: "L", organizer: "O", level: "nasional", rank_achieved: "1", event_date: "2026-11-01" };
+    const first = await member.saveAchievement(ani, { ...input, certificate_path: await upload(ani, "certificates") });
+    await member.saveAchievement(ani, { ...input, certificate_path: await upload(ani, "certificates") });
+    assert.deepEqual(await inbox(pengurus), ["Ada antrean validasi baru"]);
+    assert.deepEqual(await inbox(pusat), ["Ada antrean validasi baru"]);
+    assert.deepEqual(await inbox(adminU), []);
+    await admin.verifyRecord(pengurus, { table: "achievements", id: first.id, status: "rejected", notes: "Buram" });
+    const [note] = await notif.listNotifications(ani);
+    assert.equal(note.title, "Prestasi ditolak");
+    assert.match(note.body, /Buram/);
+  });
+
+  it("pendaftar baru dan persetujuan diberitahukan", async () => {
+    await clear();
+    const id = await auth.registerMember(registration("7000003"), "ip-n");
+    assert.deepEqual(await inbox(pengurus), ["Pendaftar baru"]);
+    await auth.setMemberStatus(pengurus, id, "active");
+    const rows = await db().select().from(notifications).where(eq(notifications.user_id, id));
+    assert.deepEqual(rows.map((r) => r.title), ["Akun Anda disetujui"]);
+  });
+
+  it("pengguna hanya bisa membaca dan menandai miliknya", async () => {
+    await clear();
+    await notif.notify([ani.id], { title: "Satu", body: "b", url: "/dashboard", key: "uji:1" });
+    const [row] = await notif.listNotifications(ani);
+    await notif.markRead(budiK, row.id);
+    assert.equal(await notif.countUnread(ani), 1);
+    await notif.markRead(ani, row.id);
+    assert.equal(await notif.countUnread(ani), 0);
+    assert.equal(await notif.notify([ani.id], { title: "Satu", body: "b", url: "/dashboard", key: "uji:1" }), 0);
+  });
+
+  it("pengingat kegiatan: sebelum mulai dan sebelum ditutup, hanya yang belum absen, tidak berulang", async () => {
+    await db().delete(events);
+    await clear();
+    const base = Date.now();
+    const at = (minutes: number) => new Date(base + minutes * 60_000).toISOString();
+    const event = await admin.saveEvent(pengurus, null, eventInput({ start_time: at(180), end_time: at(300) }));
+    await clear();
+    const titles = async (actor: Actor) => (await inbox(actor)).filter((t) => /segera/.test(t));
+
+    await runReminders(new Date(base));
+    assert.deepEqual(await titles(ani), []);
+    await runReminders(new Date(base + 150 * 60_000));
+    await runReminders(new Date(base + 165 * 60_000));
+    assert.deepEqual(await titles(ani), ["Kegiatan segera dimulai"]);
+
+    await db().insert(attendances).values({ event_id: event.id, user_id: budiK.id });
+    await runReminders(new Date(base + 280 * 60_000));
+    assert.ok((await titles(ani)).includes("Absensi segera ditutup"));
+    assert.ok(!(await titles(budiK)).includes("Absensi segera ditutup"));
+    assert.deepEqual(await titles(adminU), []);
+  });
+
+  it("pengingat medsos hanya tanggal 25 dan 28 mulai pukul 09.00 WIB", async () => {
+    await clear();
+    const count = async () => (await inbox(ani)).filter((t) => t.startsWith("Laporan media sosial")).length;
+    await runReminders(new Date("2027-01-24T05:00:00Z"));
+    await runReminders(new Date("2027-01-25T01:30:00Z")); // 08.30 WIB
+    assert.equal(await count(), 0);
+    await runReminders(new Date("2027-01-25T02:00:00Z")); // 09.00 WIB
+    await runReminders(new Date("2027-01-25T06:00:00Z"));
+    assert.equal(await count(), 1);
+    await runReminders(new Date("2027-01-28T02:00:00Z"));
+    assert.equal(await count(), 2);
+  });
+
+  it("reset PIN mencabut langganan perangkat", async () => {
+    await auth.resetMemberPin(pusat, { memberId: ani.id, newPin: "654321" });
+    assert.equal(await db().$count(pushSubscriptions, eq(pushSubscriptions.user_id, ani.id)), 0);
   });
 });
 
