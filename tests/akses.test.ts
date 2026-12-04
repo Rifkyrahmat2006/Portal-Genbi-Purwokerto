@@ -642,6 +642,25 @@ describe("notifikasi", () => {
     assert.match(note.body, /Buram/);
   });
 
+  it("persetujuan hanya masuk lonceng, penolakan juga ke HP", async () => {
+    await clear();
+    await notif.savePushSubscription(ani, device("ani"));
+    const input = { title: "S", organizer: "O", level: "nasional", rank_achieved: "1", event_date: "2026-11-02" };
+    const record = await member.saveAchievement(ani, { ...input, certificate_path: await upload(ani, "certificates") });
+    const verify = (status: string) =>
+      admin.verifyRecord(pengurus, { table: "achievements", id: record.id, status, notes: null });
+
+    await verify("approved");
+    await notif.flushPushes();
+    assert.deepEqual(await inbox(ani), ["Prestasi disetujui"]);
+    assert.equal(sent.length, 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await verify("rejected");
+    await notif.flushPushes();
+    assert.deepEqual(sent.map((s) => s.payload.title), ["Prestasi ditolak"]);
+  });
+
   it("pendaftar baru dan persetujuan diberitahukan", async () => {
     await clear();
     const id = await auth.registerMember(registration("7000003"), "ip-n");

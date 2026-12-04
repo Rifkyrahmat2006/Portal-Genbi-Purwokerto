@@ -105,6 +105,8 @@ export async function verifyRecord(actor: Actor, input: unknown) {
     body: data.notes ? `Catatan admin: ${data.notes}` : `${label} Anda sudah ${outcome}.`,
     url,
     key: `validasi:${data.id}:${changes.verified_at}`,
+    // Yang ditolak perlu ditindaklanjuti; persetujuan cukup di lonceng
+    silent: data.status === "approved",
   });
   return changes;
 }

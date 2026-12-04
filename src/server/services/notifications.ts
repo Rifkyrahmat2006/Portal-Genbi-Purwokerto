@@ -16,6 +16,8 @@ export interface NotificationContent {
   url: string;
   /** Kunci unik kejadian; penerima yang sama tidak diberi tahu dua kali. */
   key: string;
+  /** Hanya masuk lonceng; tidak membunyikan HP. */
+  silent?: boolean;
 }
 
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
@@ -134,7 +136,7 @@ export async function notify(userIds: string[], content: NotificationContent): P
       .select({ userId: notifications.user_id })
       .from(notifications)
       .where(inArray(notifications.id, rows.map((row) => row.id)));
-    if (inserted.length > 0) {
+    if (inserted.length > 0 && !content.silent) {
       const task = push(inserted.map((row) => row.userId), content)
         .catch((error) => console.error("Gagal mengirim push:", error))
         .finally(() => pending.delete(task));

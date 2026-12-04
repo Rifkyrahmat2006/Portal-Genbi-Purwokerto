@@ -64,6 +64,7 @@ Email saja tidak cukup untuk masuk lewat Google, karena email saat registrasi be
 ## Notifikasi
 
 Notifikasi tampil di lonceng aplikasi dan, bila diaktifkan anggota, sebagai notifikasi HP (Web Push).
+Hasil validasi yang **disetujui** hanya masuk lonceng; yang **ditolak** juga dikirim ke HP.
 Kunci VAPID dibuat otomatis dan disimpan di database. Di iPhone, notifikasi HP hanya bekerja bila portal
 sudah dipasang ke layar utama (iOS 16.4+).
 
