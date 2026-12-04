@@ -9,6 +9,7 @@ import { listPollVotes } from "@/server/services/member";
 import { visibleTo } from "@/server/scope";
 import { requireMember } from "@/server/session";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
+import { PushToggle } from "@/components/notifications/PushToggle";
 import { HeroDashboardCard } from "@/components/dashboard/HeroDashboardCard";
 import type { ScoringConfigSummary } from "@/components/dashboard/ScoreOverviewCard";
 import {
@@ -320,6 +321,8 @@ async function DashboardContent() {
       <div className="md:hidden">
         <PwaInstallPrompt />
       </div>
+
+      <PushToggle promptOnly />
 
       {/* Hero Sambutan + Skor Keaktifan Terpadu */}
       <HeroDashboardCard

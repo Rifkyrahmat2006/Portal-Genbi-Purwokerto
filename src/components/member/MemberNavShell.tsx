@@ -14,6 +14,8 @@ import {
   Trophy,
   User,
 } from "lucide-react";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { disablePush } from "@/lib/push-client";
 import { logout } from "@/server/actions/auth";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
 import { getCampus } from "@/lib/campuses";
@@ -66,6 +68,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      await disablePush();
       await logout();
       window.location.replace("/login");
     } finally {
@@ -147,6 +150,10 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
 
         {/* Bottom User Profile & PWA Install */}
         <div className="space-y-2.5 border-t border-slate-100 p-3.5">
+          <NotificationBell
+            label="Notifikasi"
+            className="flex min-h-[40px] items-center gap-3 rounded-xl px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+          />
           <div
             className={`flex items-center justify-between gap-2 rounded-xl p-2.5 transition-colors ${
               pathname.startsWith("/profil")
@@ -239,6 +246,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
                   <span>Admin</span>
                 </Link>
               )}
+              <NotificationBell className="flex h-11 w-11 items-center justify-center rounded-lg text-white/90 hover:bg-white/10" />
               <button
                 type="button"
                 onClick={() => void handleSignOut()}

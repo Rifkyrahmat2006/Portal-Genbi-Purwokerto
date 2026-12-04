@@ -18,6 +18,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { disablePush } from "@/lib/push-client";
 import { logout } from "@/server/actions/auth";
 import { getCampus } from "@/lib/campuses";
 import type { UserRole } from "@/types/database";
@@ -58,6 +60,7 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      await disablePush();
       await logout();
       window.location.replace("/login");
     } finally {
@@ -172,6 +175,10 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
           className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
         >
           {renderNavLinks()}
+          <NotificationBell
+            label="Notifikasi"
+            className="flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+          />
         </nav>
 
         <div className="border-t border-slate-100 p-3">
@@ -264,12 +271,15 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
               </div>
             </div>
 
-            <Link
-              href="/dashboard"
-              className="rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
-            >
-              Portal
-            </Link>
+            <div className="flex shrink-0 items-center gap-1">
+              <NotificationBell className="flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-white/10" />
+              <Link
+                href="/dashboard"
+                className="rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+              >
+                Portal
+              </Link>
+            </div>
           </div>
         </header>
 

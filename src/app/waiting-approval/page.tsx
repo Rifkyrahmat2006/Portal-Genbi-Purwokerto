@@ -10,6 +10,7 @@ import {
   Loader2,
   UserCheck,
 } from "lucide-react";
+import { disablePush } from "@/lib/push-client";
 import { getMyProfileSummary, logout } from "@/server/actions/auth";
 import type { Tables } from "@/types/database";
 import { AuthBrandHeader } from "@/components/auth/AuthBrandHeader";
@@ -111,6 +112,7 @@ export default function WaitingApprovalPage() {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      await disablePush();
       await logout();
       window.location.replace("/login");
     } finally {
