@@ -8,6 +8,7 @@ import { validateNim, validatePinOrPassword } from "@/lib/auth-helpers";
 import type { getGoogleNotice } from "@/lib/google-notices";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { AuthBrandHeader } from "@/components/auth/AuthBrandHeader";
+import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
 
 export function LoginForm({
   googleEnabled,
@@ -190,6 +191,9 @@ export function LoginForm({
               </Link>
             </p>
           </div>
+        </div>
+        <div className="mt-4 md:hidden">
+          <PwaInstallPrompt />
         </div>
       </div>
     </div>

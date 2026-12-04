@@ -1,48 +1,50 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Download, Share, Smartphone, X } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Download, Smartphone, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-interface ClientEnvironment {
-  isStandalone: boolean;
-  isIosSafari: boolean;
-}
-
-const SERVER_ENV: ClientEnvironment = {
-  isStandalone: true,
-  isIosSafari: false,
-};
-
-let cachedClientEnv: ClientEnvironment | null = null;
-
-function subscribeNoop() {
-  return () => {};
-}
-
-function getClientEnv(): ClientEnvironment {
-  if (cachedClientEnv) {
-    return cachedClientEnv;
+declare global {
+  interface Window {
+    __genbiPwa?: { prompt: BeforeInstallPromptEvent | null; installed: boolean };
   }
+}
+
+type Platform = "standalone" | "in-app" | "ios" | "lainnya";
+
+let cachedPlatform: Platform | null = null;
+
+function getPlatform(): Platform {
+  if (cachedPlatform) return cachedPlatform;
 
   const nav = window.navigator as Navigator & { standalone?: boolean };
-  const isStandalone =
-    window.matchMedia("(display-mode: standalone)").matches ||
-    nav.standalone === true;
+  const ua = nav.userAgent;
+  if (window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true) {
+    cachedPlatform = "standalone";
+  } else if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|; wv\)/.test(ua)) {
+    // Browser di dalam aplikasi lain tidak bisa memasang PWA
+    cachedPlatform = "in-app";
+  } else if (/iPad|iPhone|iPod/.test(ua)) {
+    cachedPlatform = "ios";
+  } else {
+    cachedPlatform = "lainnya";
+  }
+  return cachedPlatform;
+}
 
-  const ua = window.navigator.userAgent;
-  const isIosDevice = /iPad|iPhone|iPod/.test(ua);
-  const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+const HINTS: Record<Exclude<Platform, "standalone">, string> = {
+  "in-app": "Anda sedang membuka dari dalam aplikasi lain. Buka alamat ini di Chrome (Android) atau Safari (iPhone) terlebih dahulu.",
+  ios: "Di Safari: ketuk tombol Bagikan (Share), lalu pilih Tambah ke Layar Utama. Bila pilihan itu tidak ada, buka alamat ini di Safari.",
+  lainnya: "Buka menu browser (⋮), lalu pilih Instal aplikasi atau Tambahkan ke layar utama.",
+};
 
-  cachedClientEnv = {
-    isStandalone,
-    isIosSafari: isIosDevice && isSafari && !isStandalone,
-  };
-  return cachedClientEnv;
+function subscribePwa(onChange: () => void) {
+  window.addEventListener("genbi-pwa", onChange);
+  return () => window.removeEventListener("genbi-pwa", onChange);
 }
 
 interface PwaInstallPromptProps {
@@ -52,69 +54,41 @@ interface PwaInstallPromptProps {
 export function PwaInstallPrompt({
   variant = "banner",
 }: PwaInstallPromptProps) {
-  const env = useSyncExternalStore(
-    subscribeNoop,
-    getClientEnv,
-    () => SERVER_ENV
+  const platform = useSyncExternalStore(subscribePwa, getPlatform, () => "standalone" as const);
+  const deferredPrompt = useSyncExternalStore(
+    subscribePwa,
+    () => window.__genbiPwa?.prompt ?? null,
+    () => null
   );
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const installed = useSyncExternalStore(
+    subscribePwa,
+    () => window.__genbiPwa?.installed ?? false,
+    () => false
+  );
   const [dismissed, setDismissed] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
-  useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Abaikan jika browser menolak registrasi SW pada mode privat
-      });
-    }
-
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setDeferredPrompt(null);
-      setDismissed(true);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt
-      );
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, []);
-
   async function handleInstallClick() {
-    if (deferredPrompt) {
-      setInstalling(true);
-      try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === "accepted") {
-          setDeferredPrompt(null);
-        }
-      } finally {
-        setInstalling(false);
-      }
+    if (!deferredPrompt) {
+      setShowHint((prev) => !prev);
       return;
     }
-
-    setShowHint((prev) => !prev);
+    setInstalling(true);
+    try {
+      await deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+    } finally {
+      // Satu tawaran hanya bisa dipakai sekali
+      if (window.__genbiPwa) window.__genbiPwa.prompt = null;
+      window.dispatchEvent(new Event("genbi-pwa"));
+      setInstalling(false);
+    }
   }
 
-  if (variant === "sidebar") {
-    if (env.isStandalone) {
-      return null;
-    }
+  if (platform === "standalone" || installed) return null;
 
+  if (variant === "sidebar") {
     return (
       <div className="space-y-2">
         <button
@@ -131,22 +105,15 @@ export function PwaInstallPrompt({
 
         {showHint && !deferredPrompt && (
           <p className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
-            {env.isIosSafari
-              ? "iOS Safari: ketuk Bagikan (Share) lalu pilih Tambah ke Layar Utama."
-              : "Buka menu browser (⋮) lalu pilih Instal Aplikasi / Add to Home Screen."}
+            {HINTS[platform]}
           </p>
         )}
       </div>
     );
   }
 
-  if (env.isStandalone || dismissed) {
-    return null;
-  }
-
-  if (!deferredPrompt && !env.isIosSafari) {
-    return null;
-  }
+  // Tanpa tawaran dari browser, petunjuk manual tetap ditampilkan
+  if (dismissed) return null;
 
   return (
     <div className="rounded-2xl border border-genbi-blue/25 bg-gradient-to-r from-bi-navy to-genbi-blue p-4 text-white shadow-sm">
@@ -159,24 +126,11 @@ export function PwaInstallPrompt({
             <p className="text-sm font-bold leading-snug">
               Instal Aplikasi Portal GenBI Purwokerto
             </p>
-            {deferredPrompt ? (
-              <p className="mt-0.5 text-xs text-slate-100/90">
-                Pasang di layar utama HP Anda agar akses absensi dan laporan
-                lebih cepat layaknya aplikasi native.
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-100/90">
-                Pengguna iOS Safari: ketuk ikon{" "}
-                <span className="inline-flex items-center gap-1 font-semibold text-genbi-gold">
-                  <Share className="inline h-3.5 w-3.5" /> Bagikan (Share)
-                </span>{" "}
-                di browser, lalu pilih{" "}
-                <span className="font-semibold text-white">
-                  Tambah ke Layar Utama (Add to Home Screen)
-                </span>
-                .
-              </p>
-            )}
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-100/90">
+              {deferredPrompt
+                ? "Pasang di layar utama HP Anda agar akses absensi dan laporan lebih cepat layaknya aplikasi native."
+                : HINTS[platform]}
+            </p>
           </div>
         </div>
 

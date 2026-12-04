@@ -1,4 +1,4 @@
-// Service Worker minimal untuk mendukung instalasi PWA Portal GenBI UMP.
+// Service Worker minimal untuk mendukung instalasi PWA Portal GenBI Purwokerto.
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
