@@ -15,6 +15,12 @@
     state.installed = true;
     notify();
   });
+  // Safari iOS mengabaikan touch-action untuk cubit-zoom, jadi dicegah di sini khusus aplikasi terpasang
+  if (window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches) {
+    document.addEventListener("gesturestart", function (event) {
+      event.preventDefault();
+    });
+  }
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(function () {
       // Mode privat bisa menolak service worker
