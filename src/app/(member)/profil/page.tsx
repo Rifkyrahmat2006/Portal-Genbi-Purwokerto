@@ -8,9 +8,11 @@ import { getMemberScores } from "@/server/services/scores";
 import { GoogleAccountCard } from "@/components/profile/GoogleAccountCard";
 import type { SearchParams } from "@/components/shared/CampusFilter";
 import { getGoogleNotice } from "@/lib/google-notices";
+import { isPusat } from "@/server/guard";
 import { googleConfig } from "@/server/google-oauth";
 import { getGoogleLink } from "@/server/services/google";
 import { requireMember } from "@/server/session";
+import { AccountEmailCard } from "@/components/profile/AccountEmailCard";
 import { MemberProfileClient } from "@/components/profile/MemberProfileClient";
 
 export const metadata: Metadata = {
@@ -33,13 +35,11 @@ async function ProfileContentLoader({ searchParams }: { searchParams: SearchPara
 
   return (
     <>
+      {isPusat(actor) && <AccountEmailCard email={profile.campus_email} />}
       {googleEnabled && (
         <GoogleAccountCard campusEmail={profile.campus_email} linkedEmail={link?.email ?? null} notice={notice} />
       )}
-    <MemberProfileClient
-      initialProfile={profile}
-      totalScore={scoreRow?.total_score ?? 0}
-    />
+      <MemberProfileClient initialProfile={profile} totalScore={scoreRow?.total_score ?? 0} />
     </>
   );
 }

@@ -182,6 +182,34 @@ export async function changeOwnPin(actor: Actor, input: unknown, keepToken?: str
   await deleteUserSessions(actor.id, keepToken);
 }
 
+async function writeEmail(userId: string, previous: string | null, email: string) {
+  try {
+    await db().update(profiles).set({ campus_email: email }).where(eq(profiles.id, userId));
+    // Tautan Google dibuktikan dengan email lama, jadi harus ditautkan ulang
+    if (previous !== email) await db().delete(googleAccounts).where(eq(googleAccounts.user_id, userId));
+  } catch (error) {
+    if (isDuplicateError(error)) throw new SafeAppError("Email ini sudah dipakai akun lain.");
+    throw error;
+  }
+}
+
+/** Hanya akun pusat yang boleh mengganti email sendiri, dan harus dikonfirmasi dengan PIN. */
+export async function changeOwnEmail(actor: Actor, input: unknown) {
+  assertPusat(actor);
+  const data = parse(z.object({ currentPin: z.string().min(1).max(72), email: campusEmailSchema }), input);
+  const key = `pin:${actor.id}`;
+  await consumeRateLimit(key, 8, WINDOW);
+
+  const [row] = await db().select().from(credentials).where(eq(credentials.user_id, actor.id)).limit(1);
+  if (!row || !(await verifyPassword(data.currentPin, row.password_hash))) {
+    throw new SafeAppError("PIN / Password saat ini tidak sesuai.");
+  }
+  const member = await findMember(actor.id);
+  await writeEmail(actor.id, member.campus_email, data.email);
+  await clearRateLimit(key);
+  return { email: data.email };
+}
+
 async function findMember(memberId: string) {
   const [member] = await db().select().from(profiles).where(eq(profiles.id, memberId)).limit(1);
   if (!member) throw new SafeAppError("Data anggota tidak ditemukan.");
@@ -262,16 +290,13 @@ export async function setCampusEmail(actor: Actor, memberId: unknown, email: unk
   let member = await findMember(id);
   if (!(id === actor.id && !member.campus_email)) {
     assertAdmin(actor);
+    // Pusat mengganti emailnya sendiri lewat Profil agar konfirmasi PIN tidak terlewati
+    if (id === actor.id && isPusat(actor)) {
+      throw new SafeAppError("Ganti email akun pusat lewat menu Profil.");
+    }
     member = await findManageableMember(actor, id);
   }
   await assertCampusDomain(member.campus_id, value);
-  try {
-    await db().update(profiles).set({ campus_email: value }).where(eq(profiles.id, id));
-    // Tautan Google dibuktikan dengan email lama, jadi harus ditautkan ulang
-    if (member.campus_email !== value) await db().delete(googleAccounts).where(eq(googleAccounts.user_id, id));
-  } catch (error) {
-    if (isDuplicateError(error)) throw new SafeAppError("Email kampus ini sudah dipakai akun lain.");
-    throw error;
-  }
+  await writeEmail(id, member.campus_email, value);
   return findMember(id);
 }

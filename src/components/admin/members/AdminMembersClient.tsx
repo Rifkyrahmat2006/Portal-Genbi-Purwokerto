@@ -76,6 +76,10 @@ export function AdminMembersClient({
   // Akun Super Admin lain hanya boleh diubah pusat
   const canTouch = (member: Tables<"profiles">) => access.isPusat || member.role !== "super_admin";
 
+  // Pusat mengganti emailnya sendiri lewat Profil (dengan PIN)
+  const canChangeEmail = (member: Tables<"profiles">) =>
+    canTouch(member) && !(access.isPusat && member.id === currentAdminId);
+
   async function handleChangeEmail(member: Tables<"profiles">) {
     const next = window.prompt(`Email kampus untuk ${member.full_name}`, member.campus_email ?? "");
     if (!next?.trim() || next.trim() === member.campus_email) return;
@@ -558,7 +562,7 @@ export function AdminMembersClient({
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         {access.isPusat && <CampusBadge campusId={member.campus_id} />}
                         <span className="break-all">{member.campus_email ?? "Email kampus belum diisi"}</span>
-                        {canTouch(member) && (
+                        {canChangeEmail(member) && (
                           <button
                             type="button"
                             disabled={isBusy}
@@ -679,7 +683,7 @@ export function AdminMembersClient({
                             </p>
                             <div className="flex flex-wrap items-center gap-2">
                               {access.isPusat && <CampusBadge campusId={member.campus_id} />}
-                              {canTouch(member) && (
+                              {canChangeEmail(member) && (
                                 <button
                                   type="button"
                                   disabled={busyMemberId === member.id}

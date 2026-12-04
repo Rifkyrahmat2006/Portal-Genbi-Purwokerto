@@ -17,8 +17,10 @@ import {
   profiles,
   scoringConfigs,
   studyPrograms,
+  googleAccounts,
 } from "../src/db/schema";
 import { parseBulkPrograms } from "../src/lib/bulk-programs";
+import { hashPassword } from "../src/server/password";
 import { seedBaseline } from "../src/server/seed";
 import * as campus from "../src/server/services/campus";
 import * as google from "../src/server/services/google";
@@ -402,6 +404,32 @@ describe("multi-kampus", () => {
     assert.equal((await submitSelfie(anggotaUnsoed, await body(joint.id))).attendance.status, "hadir");
     const data = await admin.getEventAttendanceData(adminUnsoed, joint.id);
     assert.ok(data.members.length > 0 && data.members.every((m) => m.nim.startsWith("3")));
+  });
+
+  it("email akun pusat hanya diganti pemiliknya lewat konfirmasi PIN", async () => {
+    const change = (actor: Actor, currentPin: string, email: string) =>
+      auth.changeOwnEmail(actor, { currentPin, email });
+    const emailOf = async (id: string) =>
+      (await db().select().from(profiles).where(eq(profiles.id, id)))[0].campus_email;
+
+    await auth.resetMemberPin(pusat, { memberId: ketuaUnsoed.id, newPin: "111222" });
+    await assert.rejects(change(ketuaUnsoed, "111222", "ketua@contoh.com"), /pusat/);
+    await assert.rejects(change(anggota, "123456", "anggota@contoh.com"), /pusat/);
+    await assert.rejects(auth.setCampusEmail(ketuaUnsoed, pusat.id, "rebut@contoh.com"), /kewenangan/);
+
+    await db()
+      .update(credentials)
+      .set({ password_hash: await hashPassword("pin-pusat-aman") })
+      .where(eq(credentials.user_id, pusat.id));
+    await db()
+      .insert(googleAccounts)
+      .values({ user_id: pusat.id, subject: "g-pusat", email: "lama@contoh.com", linked_at: new Date().toISOString() });
+    await assert.rejects(change(pusat, "salah-pin", "baru@contoh.com"), /tidak sesuai/);
+    assert.deepEqual(await change(pusat, "pin-pusat-aman", " Baru@Contoh.com "), { email: "baru@contoh.com" });
+    assert.equal(await emailOf(pusat.id), "baru@contoh.com");
+    const links = await db().select().from(googleAccounts).where(eq(googleAccounts.user_id, pusat.id));
+    assert.equal(links.length, 0);
+    await assert.rejects(auth.setCampusEmail(pusat, pusat.id, "tanpa-pin@contoh.com"), /Profil/);
   });
 
   it("peran ketua hanya ditetapkan pusat", async () => {

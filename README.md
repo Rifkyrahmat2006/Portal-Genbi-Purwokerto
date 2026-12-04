@@ -59,6 +59,9 @@ Anggota masuk dengan **NIM atau email kampus** ditambah PIN. Login Google opsion
 3. Anggota menautkan Google sekali dari menu **Profil**; email Google harus sama dengan email kampusnya.
 4. Bila anggota belum punya foto profil, foto akun Google-nya disalin saat menautkan atau masuk dengan Google.
 
+Akun pusat mengganti emailnya sendiri lewat **Profil → Email Akun** (dikonfirmasi PIN, boleh email apa pun).
+Email akun lain diubah admin kampus atau pusat lewat **Data Anggota**.
+
 Email saja tidak cukup untuk masuk lewat Google, karena email saat registrasi belum dibuktikan milik pendaftar.
 
 ## Notifikasi
