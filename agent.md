@@ -1,7 +1,7 @@
-# Project Guidelines: Sistem Informasi & Absensi GenBI UMP
+# Project Guidelines: Sistem Informasi & Absensi GenBI Purwokerto
 
 ## Konteks Proyek
-Aplikasi web PWA (Progressive Web App) untuk absensi, tracking keaktifan, laporan medsos, prestasi, kesibukan, dan rapor evaluasi anggota GenBI Komisariat Universitas Muhammadiyah Purwokerto (KPwBI Purwokerto).
+Aplikasi web PWA (Progressive Web App) untuk absensi, tracking keaktifan, laporan medsos, prestasi, kesibukan, dan rapor evaluasi anggota GenBI komisariat UMP, UIN Saizu, dan Unsoed (KPwBI Purwokerto). Data tiap kampus terpisah.
 
 ## Tech Stack
 - Framework: Next.js (App Router) + TypeScript

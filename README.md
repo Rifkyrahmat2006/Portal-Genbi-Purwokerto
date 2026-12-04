@@ -1,6 +1,6 @@
-# Portal GenBI UMP
+# Portal GenBI Purwokerto
 
-PWA absensi, tracking keaktifan, laporan media sosial, prestasi, dan rapor anggota GenBI Komisariat UMP.
+PWA absensi, tracking keaktifan, laporan media sosial, prestasi, dan rapor anggota GenBI komisariat UMP, UIN Saizu, dan Unsoed.
 
 Next.js 16, React 19, Tailwind CSS 4, MariaDB/MySQL (Drizzle ORM).
 
@@ -38,3 +38,23 @@ Next.js 16, React 19, Tailwind CSS 4, MariaDB/MySQL (Drizzle ORM).
 - Migrasi dan data awal berjalan sendiri saat server menyala (`src/instrumentation.ts`).
 - Isi environment variables sesuai `.env.example`. `UPLOAD_DIR` harus di luar `hbuilds/` dan `public_html`.
 - Super Admin pertama: daftar lewat `/register`, isi `SUPER_ADMIN_NIM`, lalu restart aplikasi.
+
+## Peran per kampus
+
+| Peran | Cakupan |
+|---|---|
+| Super Admin pusat (`super_admin` tanpa kampus) | semua kampus, nama ketua, data gabungan |
+| Ketua komisariat (`super_admin` berkampus) | fakultas/prodi, divisi, medsos, bobot nilai, dan anggota kampusnya |
+| Admin | kegiatan, anggota, validasi, pengumuman kampusnya |
+
+Registrasi sebuah kampus baru terbuka setelah fakultas/prodinya diisi di **Panel Admin → Kelola Kampus**.
+
+## Rencana berikutnya: login Google
+
+Belum dikerjakan. Rancangannya:
+
+- Pengguna menautkan akun Google satu kali saat sudah masuk dengan PIN; email Google terverifikasi harus sama dengan
+  email kampus yang tersimpan. Sesudahnya bisa login langsung dengan Google.
+- Mencocokkan Google langsung dengan email yang diketik saat registrasi tidak aman: orang bisa mendaftar memakai
+  email milik orang lain.
+- Membutuhkan OAuth Client dari Google Cloud.

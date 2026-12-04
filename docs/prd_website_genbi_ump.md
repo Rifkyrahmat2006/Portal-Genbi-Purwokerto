@@ -10,6 +10,9 @@
 | **Referensi Utama** | `onegenbi.site` |
 | **Tech Stack Target** | Next.js (App Router, TypeScript), Tailwind CSS, MariaDB/MySQL (Drizzle ORM), Hostinger |
 
+> **Perubahan:** portal kini melayani tiga komisariat (UMP, UIN Saizu, Unsoed) dengan data terpisah, akun pusat,
+> kegiatan gabungan, dan email kampus wajib. Rincian peran ada di `README.md`. Login Google direncanakan menyusul.
+
 ---
 
 ## 1. Latar Belakang & Tujuan
