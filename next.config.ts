@@ -53,6 +53,8 @@ const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
   devIndicators: false,
   cacheComponents: true,
+  // Berkas migrasi dibaca saat server menyala, jadi harus ikut ke output standalone
+  outputFileTracingIncludes: { "/*": ["./drizzle/**/*"] },
   partialPrefetching: true,
   turbopack: {
     rules: {

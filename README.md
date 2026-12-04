@@ -31,3 +31,10 @@ Next.js 16, React 19, Tailwind CSS 4, MariaDB/MySQL (Drizzle ORM).
 | `npm run db:generate` | buat migrasi setelah mengubah `src/db/schema.ts` |
 
 `npm test` memakai database `genbi_test` (isinya dihapus setiap dijalankan). Buat sekali saja dan beri hak akses ke pengguna database.
+
+## Deploy (Hostinger Node.js web app)
+
+- Setiap push ke `main` di-deploy otomatis setelah GitHub dihubungkan di hPanel.
+- Migrasi dan data awal berjalan sendiri saat server menyala (`src/instrumentation.ts`).
+- Isi environment variables sesuai `.env.example`. `UPLOAD_DIR` harus di luar `hbuilds/` dan `public_html`.
+- Super Admin pertama: daftar lewat `/register`, isi `SUPER_ADMIN_NIM`, lalu restart aplikasi.

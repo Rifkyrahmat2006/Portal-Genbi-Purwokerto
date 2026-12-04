@@ -13,6 +13,7 @@ import * as auth from "../src/server/services/auth";
 import * as member from "../src/server/services/member";
 import { getMemberScores } from "../src/server/services/scores";
 import { createSession, findActorByToken } from "../src/server/session-store";
+import { bootstrapSuperAdmin, prepareDatabase } from "../src/server/startup";
 import { readStoredFile, saveFile } from "../src/server/storage";
 
 const registration = (nim: string, extra = {}) => ({
@@ -276,5 +277,21 @@ describe("polling dan skor", () => {
     });
     const rows = await db().select().from(scoringConfigs).where(eq(scoringConfigs.is_active, true));
     assert.deepEqual(rows.map((r) => [r.period_name, r.weight_attendance]), [["2027/2028", 0.5]]);
+  });
+});
+
+describe("persiapan server", () => {
+  it("migrasi dan data awal aman dijalankan ulang", async () => {
+    await prepareDatabase();
+    await prepareDatabase();
+  });
+
+  it("SUPER_ADMIN_NIM tidak berlaku bila sudah ada Super Admin", async () => {
+    assert.equal(await bootstrapSuperAdmin("1000001"), false);
+    await db().update(profiles).set({ role: "admin" }).where(eq(profiles.role, "super_admin"));
+    assert.equal(await bootstrapSuperAdmin("belum-daftar"), false);
+    assert.equal(await bootstrapSuperAdmin("1000001"), true);
+    const [row] = await db().select().from(profiles).where(eq(profiles.nim, "1000001"));
+    assert.deepEqual([row.role, row.status], ["super_admin", "active"]);
   });
 });
