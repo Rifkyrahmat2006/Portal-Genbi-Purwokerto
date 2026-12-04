@@ -3,6 +3,7 @@ import { resetDatabase } from "./setup";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { and, eq, isNull } from "drizzle-orm";
+import sharp from "sharp";
 import { db } from "../src/db";
 import {
   achievements,
@@ -19,6 +20,7 @@ import { parseBulkPrograms } from "../src/lib/bulk-programs";
 import { seedBaseline } from "../src/server/seed";
 import * as campus from "../src/server/services/campus";
 import * as google from "../src/server/services/google";
+import { importGoogleAvatar } from "../src/server/services/google-avatar";
 import type { Actor } from "../src/server/guard";
 import { computeScores } from "../src/server/score-formula";
 import * as admin from "../src/server/services/admin";
@@ -534,6 +536,31 @@ describe("login email dan Google", () => {
     // Email sama tetapi akun Google berbeda tidak diterima
     await assert.rejects(google.findGoogleLogin(identity(budi, "sub-lain")), /belum-tertaut/);
     await assert.rejects(google.linkGoogle(tono, identity(tono, "sub-budi")), /sudah-dipakai/);
+  });
+
+  it("foto Google dipakai hanya bila belum ada foto dan alamatnya milik Google", async () => {
+    const png = await sharp({ create: { width: 96, height: 96, channels: 3, background: "#0066b3" } }).png().toBuffer();
+    const asked: string[] = [];
+    const fetcher = (async (url: URL) => {
+      asked.push(String(url));
+      return new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } });
+    }) as unknown as typeof fetch;
+    const avatarOf = async () =>
+      (await db().select().from(profiles).where(eq(profiles.id, tono.id)))[0].avatar_url;
+
+    for (const url of ["http://lh3.googleusercontent.com/a", "https://jahat.example/a", "https://googleusercontent.com.jahat.example/a"]) {
+      assert.equal(await importGoogleAvatar(tono.id, url, fetcher), false);
+    }
+    assert.equal(asked.length, 0);
+
+    assert.equal(await importGoogleAvatar(tono.id, "https://lh3.googleusercontent.com/a/abc=s96-c", fetcher), true);
+    assert.match(asked[0], /=s256-c$/);
+    const avatar = await avatarOf();
+    assert.match(avatar!, new RegExp(`^/api/files/avatars/${tono.id}/[0-9a-f-]+\\.jpg$`));
+    assert.ok(await readStoredFile("avatars", avatar!.replace("/api/files/avatars/", "")));
+
+    assert.equal(await importGoogleAvatar(tono.id, "https://lh3.googleusercontent.com/a/lain", fetcher), false);
+    assert.equal(await avatarOf(), avatar);
   });
 
   it("ganti email kampus atau putuskan menghapus tautan", async () => {

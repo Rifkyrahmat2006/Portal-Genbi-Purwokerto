@@ -21,11 +21,13 @@ const claimsSchema = z.object({
   sub: z.string().min(1).max(64),
   email: z.string().max(190),
   email_verified: z.union([z.boolean(), z.literal("true"), z.literal("false")]),
+  picture: z.string().max(1000).optional().catch(undefined),
 });
 
 export interface GoogleIdentity {
   subject: string;
   email: string;
+  picture?: string;
 }
 
 export function verifyClaims(
@@ -42,7 +44,11 @@ export function verifyClaims(
   if (data.email_verified !== true && data.email_verified !== "true") {
     throw new GoogleAuthError("belum-terverifikasi");
   }
-  return { subject: data.sub, email: data.email.trim().toLowerCase() };
+  return {
+    subject: data.sub,
+    email: data.email.trim().toLowerCase(),
+    ...(data.picture ? { picture: data.picture } : {}),
+  };
 }
 
 export async function getGoogleLink(userId: string) {

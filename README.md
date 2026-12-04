@@ -57,5 +57,6 @@ Anggota masuk dengan **NIM atau email kampus** ditambah PIN. Login Google opsion
    `{APP_URL}/api/auth/google/callback`.
 2. Isi `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (di hosting: environment variables, lalu deploy ulang).
 3. Anggota menautkan Google sekali dari menu **Profil**; email Google harus sama dengan email kampusnya.
+4. Bila anggota belum punya foto profil, foto akun Google-nya disalin saat menautkan atau masuk dengan Google.
 
 Email saja tidak cukup untuk masuk lewat Google, karena email saat registrasi belum dibuktikan milik pendaftar.

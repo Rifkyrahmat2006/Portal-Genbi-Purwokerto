@@ -49,7 +49,7 @@ export function authorizationUrl(config: GoogleConfig, flow: OAuthFlow, loginHin
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: "openid email",
+    scope: "openid email profile",
     state: flow.state,
     nonce: flow.nonce,
     code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"),

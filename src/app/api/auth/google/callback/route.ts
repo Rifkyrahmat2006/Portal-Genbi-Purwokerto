@@ -3,6 +3,7 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import { SafeAppError } from "@/lib/security-helpers";
 import { OAUTH_COOKIE, OAUTH_COOKIE_PATH, exchangeCode, googleConfig, parseFlow } from "@/server/google-oauth";
 import { consumeRateLimit } from "@/server/rate-limit";
+import { importGoogleAvatar } from "@/server/services/google-avatar";
 import { ipFrom } from "@/server/request";
 import { GoogleAuthError, findGoogleLogin, linkGoogle, verifyClaims } from "@/server/services/google";
 import { getActor, startSession } from "@/server/session";
@@ -40,11 +41,13 @@ export async function GET(request: NextRequest) {
       const actor = await getActor();
       if (!actor) return finish("/login");
       await linkGoogle(actor, identity);
+      await importGoogleAvatar(actor.id, identity.picture);
       return finish("/profil?google=tertaut");
     }
 
     const { userId, status } = await findGoogleLogin(identity);
     await startSession(userId);
+    if (status === "active") await importGoogleAvatar(userId, identity.picture);
     return finish(status === "pending" || status === "rejected" ? "/waiting-approval" : "/dashboard");
   } catch (error) {
     if (error instanceof GoogleAuthError) return finish(`${page}?google=${error.code}`);
