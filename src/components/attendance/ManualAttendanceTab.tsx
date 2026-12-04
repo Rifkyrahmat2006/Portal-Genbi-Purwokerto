@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  CheckCircle2,
   Clock,
   ExternalLink,
   ImagePlus,
@@ -22,6 +21,7 @@ import { buildGoogleMapsUrl } from "@/lib/geo-helpers";
 import { toSafeErrorMessage } from "@/lib/security-helpers";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
 import type { EventCategory } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 export interface EligibleManualEvent {
   id: string;
@@ -198,13 +198,7 @@ export function ManualAttendanceTab({
       )}
 
       {successMsg && (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900"
-        >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-          <span>{successMsg}</span>
-        </div>
+        <Toast type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />
       )}
 
       {eligibleEvents.length === 0 ? (

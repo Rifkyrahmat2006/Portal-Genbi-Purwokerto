@@ -21,6 +21,7 @@ import {
 } from "@/server/actions/campus";
 import type { CampusCatalog } from "@/server/services/campus";
 import type { Campus } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 const input =
   "min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-genbi-blue focus:outline-none";
@@ -98,14 +99,7 @@ export function CampusManagerClient({
       </div>
 
       {feedback && (
-        <p
-          role={feedback.ok ? "status" : "alert"}
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            feedback.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"
-          }`}
-        >
-          {feedback.text}
-        </p>
+        <Toast type={feedback.ok ? "success" : "error"} message={feedback.text} onClose={() => setFeedback(null)} />
       )}
 
       {tab === "prodi" && <Programs data={data} run={run} pending={pending} />}

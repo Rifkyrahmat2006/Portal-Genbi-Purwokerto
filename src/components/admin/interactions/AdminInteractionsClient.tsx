@@ -3,8 +3,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
-  CheckCircle2,
   ExternalLink,
   Loader2,
   Lock,
@@ -33,6 +31,7 @@ import {
 } from "@/lib/event-helpers";
 import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
 import type { AudienceTargetType, Tables } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 type VoteMini = Pick<
   Tables<"poll_votes">,
@@ -405,21 +404,7 @@ export function AdminInteractionsClient({
       </section>
 
       {feedback && (
-        <div
-          role="alert"
-          className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-700"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          ) : (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
+        <Toast type={feedback.type} message={feedback.text} onClose={() => setFeedback(null)} />
       )}
 
       {/* Tabs */}

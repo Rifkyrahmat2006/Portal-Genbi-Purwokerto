@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
   Award,
   Briefcase,
   CheckCircle2,
@@ -32,6 +31,7 @@ import type {
   BusynessType,
   Tables,
 } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 interface MemberTrackingClientProps {
   userId: string;
@@ -389,21 +389,7 @@ export function MemberTrackingClient({
       </section>
 
       {feedback && (
-        <div
-          role="alert"
-          className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-700"
-          }`}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          ) : (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
+        <Toast type={feedback.type} message={feedback.text} onClose={() => setFeedback(null)} />
       )}
 
       {/* Tabs */}

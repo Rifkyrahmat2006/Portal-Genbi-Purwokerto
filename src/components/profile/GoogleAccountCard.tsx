@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import type { getGoogleNotice } from "@/lib/google-notices";
 import { unlinkGoogle } from "@/server/actions/auth";
+import { Toast } from "@/components/shared/Toast";
 
 export function GoogleAccountCard({
   campusEmail,
@@ -18,6 +19,8 @@ export function GoogleAccountCard({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const message = error ?? (dismissed ? null : (notice?.text ?? null));
 
   async function handleUnlink() {
     if (!window.confirm("Putuskan akun Google? Anda tetap bisa masuk dengan PIN.")) return;
@@ -42,17 +45,15 @@ export function GoogleAccountCard({
         Masuk dengan Google
       </h2>
 
-      {(notice || error) && (
-        <p
-          role={notice?.ok && !error ? "status" : "alert"}
-          className={`mt-3 rounded-xl border px-3.5 py-2.5 text-sm ${
-            notice?.ok && !error
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-red-200 bg-red-50 text-red-800"
-          }`}
-        >
-          {error ?? notice?.text}
-        </p>
+      {message && (
+        <Toast
+          type={notice?.ok && !error ? "success" : "error"}
+          message={message}
+          onClose={() => {
+            setError(null);
+            setDismissed(true);
+          }}
+        />
       )}
 
       {linkedEmail ? (

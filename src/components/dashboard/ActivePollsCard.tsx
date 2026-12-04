@@ -6,6 +6,7 @@ import { CheckCircle2, ClipboardCheck, Loader2 } from "lucide-react";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { castVote, listPollVotes } from "@/server/actions/member";
 import type { Tables } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 export interface PollOptionItem {
   id: string;
@@ -121,12 +122,7 @@ export function ActivePollsCard({
       </div>
 
       {voteError && (
-        <p
-          role="alert"
-          className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
-        >
-          {voteError}
-        </p>
+        <Toast type="error" message={voteError} onClose={() => setVoteError(null)} />
       )}
 
       {polls.length === 0 ? (

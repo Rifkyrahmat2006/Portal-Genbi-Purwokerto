@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Camera,
-  CheckCircle2,
   Clock,
   Crosshair,
   ExternalLink,
@@ -26,6 +25,7 @@ import {
 import { toSafeErrorMessage } from "@/lib/security-helpers";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
 import type { EventCategory } from "@/types/database";
+import { Toast } from "@/components/shared/Toast";
 
 export interface SelfieEligibleEvent {
   id: string;
@@ -549,13 +549,7 @@ export function SelfieAttendanceTab({
         </p>
 
         {submitSuccess && (
-          <div
-            role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-          >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{submitSuccess}</span>
-          </div>
+          <Toast type="success" message={submitSuccess} onClose={() => setSubmitSuccess(null)} />
         )}
 
         {eligibleEvents.length === 0 ? (
