@@ -5,6 +5,11 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
 import { getMemberScores } from "@/server/services/scores";
+import { GoogleAccountCard } from "@/components/profile/GoogleAccountCard";
+import type { SearchParams } from "@/components/shared/CampusFilter";
+import { getGoogleNotice } from "@/lib/google-notices";
+import { googleConfig } from "@/server/google-oauth";
+import { getGoogleLink } from "@/server/services/google";
 import { requireMember } from "@/server/session";
 import { MemberProfileClient } from "@/components/profile/MemberProfileClient";
 
@@ -12,7 +17,7 @@ export const metadata: Metadata = {
   title: "Profil & Rapor Evaluasi",
 };
 
-async function ProfileContentLoader() {
+async function ProfileContentLoader({ searchParams }: { searchParams: SearchParams }) {
   await connection();
   const actor = await requireMember();
 
@@ -22,15 +27,24 @@ async function ProfileContentLoader() {
   ]);
   const scoreRow = scores.find((score) => score.user_id === actor.id);
 
+  const googleEnabled = googleConfig() !== null;
+  const link = googleEnabled ? await getGoogleLink(actor.id) : null;
+  const notice = getGoogleNotice((await searchParams).google);
+
   return (
+    <>
+      {googleEnabled && (
+        <GoogleAccountCard campusEmail={profile.campus_email} linkedEmail={link?.email ?? null} notice={notice} />
+      )}
     <MemberProfileClient
       initialProfile={profile}
       totalScore={scoreRow?.total_score ?? 0}
     />
+    </>
   );
 }
 
-export default function MemberProfilPage() {
+export default function MemberProfilPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={
@@ -41,7 +55,7 @@ export default function MemberProfilPage() {
         </div>
       }
     >
-      <ProfileContentLoader />
+      <ProfileContentLoader searchParams={searchParams} />
     </Suspense>
   );
 }

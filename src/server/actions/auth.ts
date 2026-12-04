@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { profiles } from "@/db/schema";
 import { clientIp, runAction, runPublic } from "../request";
 import * as auth from "../services/auth";
+import * as google from "../services/google";
 import { endSession, getSessionToken, startSession } from "../session";
 
 export async function login(input: unknown) {
@@ -60,4 +61,11 @@ export async function setMemberStatus(memberId: unknown, status: unknown) {
 
 export async function setCampusEmail(memberId: unknown, email: unknown) {
   return runAction((actor) => auth.setCampusEmail(actor, memberId, email));
+}
+
+export async function unlinkGoogle() {
+  return runAction(async (actor) => {
+    await google.unlinkGoogle(actor);
+    return null;
+  });
 }
