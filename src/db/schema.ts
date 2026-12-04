@@ -53,6 +53,52 @@ const weight = (name: string, value: number) =>
 export const campuses = mysqlTable("campuses", {
   id: varchar("id", { length: 20 }).primaryKey(),
   name: varchar("name", { length: 150 }).notNull(),
+  short_name: varchar("short_name", { length: 30 }).notNull().default(""),
+  leader_name: varchar("leader_name", { length: 150 }),
+  latitude: double("latitude"),
+  longitude: double("longitude"),
+  // Domain email mahasiswa yang diterima saat registrasi; kosong berarti belum dibatasi
+  email_domains: stringArray("email_domains"),
+});
+
+export const faculties = mysqlTable(
+  "faculties",
+  {
+    id: char("id", { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
+    campus_id: varchar("campus_id", { length: 20 }).notNull().references(() => campuses.id),
+    code: varchar("code", { length: 30 }).notNull(),
+    name: varchar("name", { length: 150 }).notNull(),
+  },
+  (t) => [unique("uq_faculty_name").on(t.campus_id, t.name), unique("uq_faculty_code").on(t.campus_id, t.code)]
+);
+
+export const studyPrograms = mysqlTable(
+  "study_programs",
+  {
+    id: char("id", { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
+    faculty_id: char("faculty_id", { length: 36 }).notNull().references(() => faculties.id, { onDelete: "cascade" }),
+    code: varchar("code", { length: 30 }).notNull(),
+    name: varchar("name", { length: 150 }).notNull(),
+    degree: varchar("degree", { length: 5 }).notNull().default("S1"),
+  },
+  (t) => [unique("uq_program").on(t.faculty_id, t.degree, t.name)]
+);
+
+export const divisions = mysqlTable(
+  "divisions",
+  {
+    id: char("id", { length: 36 }).primaryKey().$defaultFn(() => randomUUID()),
+    campus_id: varchar("campus_id", { length: 20 }).notNull().references(() => campuses.id),
+    name: varchar("name", { length: 100 }).notNull(),
+    sort_order: int("sort_order").notNull().default(0),
+  },
+  (t) => [unique("uq_division").on(t.campus_id, t.name)]
+);
+
+/** Penanda pekerjaan data yang hanya boleh dijalankan sekali. */
+export const dataMigrations = mysqlTable("data_migrations", {
+  name: varchar("name", { length: 80 }).primaryKey(),
+  applied_at: isoDateTime("applied_at").notNull().$defaultFn(() => new Date().toISOString()),
 });
 
 export const profiles = mysqlTable(
@@ -71,6 +117,7 @@ export const profiles = mysqlTable(
     batch_year: int("batch_year").notNull(),
     whatsapp: varchar("whatsapp", { length: 20 }),
     personal_email: varchar("personal_email", { length: 190 }),
+    campus_email: varchar("campus_email", { length: 190 }).unique(),
     avatar_url: varchar("avatar_url", { length: 255 }),
     role: mysqlEnum("role", USER_ROLES).notNull().default("member"),
     status: mysqlEnum("status", ACCOUNT_STATUSES).notNull().default("pending"),
