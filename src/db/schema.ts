@@ -136,6 +136,14 @@ export const credentials = mysqlTable("credentials", {
   updated_at: updatedAt(),
 });
 
+/** Akun Google yang sudah ditautkan pemiliknya. `subject` adalah ID permanen dari Google. */
+export const googleAccounts = mysqlTable("google_accounts", {
+  user_id: char("user_id", { length: 36 }).primaryKey().references(() => profiles.id, { onDelete: "cascade" }),
+  subject: varchar("subject", { length: 64 }).notNull().unique(),
+  email: varchar("email", { length: 190 }).notNull(),
+  linked_at: isoDateTime("linked_at").notNull().$defaultFn(now),
+});
+
 export const sessions = mysqlTable(
   "sessions",
   {

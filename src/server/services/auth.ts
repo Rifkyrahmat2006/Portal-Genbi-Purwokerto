@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { campuses, credentials, divisions, faculties, profiles, studyPrograms } from "@/db/schema";
+import { campuses, credentials, divisions, faculties, googleAccounts, profiles, studyPrograms } from "@/db/schema";
 import { normalizeWhatsapp, validateNim } from "@/lib/auth-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { pinOrPasswordSchema, uuidStringSchema } from "@/lib/validation-schemas";
@@ -23,7 +23,7 @@ import { deleteUserSessions } from "../session-store";
 import { campusEmailSchema, parse, text } from "./input";
 
 const WINDOW = 15 * 60;
-const WRONG_LOGIN = "NIM atau PIN yang Anda masukkan salah.";
+const WRONG_LOGIN = "NIM/email atau PIN yang Anda masukkan salah.";
 
 const nimSchema = z
   .string()
@@ -123,23 +123,33 @@ export async function registerMember(input: unknown, ip: string): Promise<string
 // Dipakai saat NIM tidak ada, agar waktu respons tidak membocorkan NIM yang terdaftar
 const dummyHash = hashPassword(randomUUID());
 
+const loginSchema = z.object({
+  identifier: z.string().trim().toLowerCase().min(1).max(190),
+  pin: z.string().min(1).max(72),
+});
+
+/** Masuk dengan NIM atau email kampus. */
 export async function authenticate(input: unknown, ip: string) {
-  const data = parse(z.object({ nim: z.string().trim().min(1).max(20), pin: z.string().min(1).max(72) }), input);
-  const nimKey = `login:nim:${data.nim.toLowerCase()}`;
+  const data = parse(loginSchema, input);
   await consumeRateLimit(`login:ip:${ip}`, 100, WINDOW);
-  await consumeRateLimit(nimKey, 8, WINDOW);
 
   const [row] = await db()
     .select({ id: profiles.id, status: profiles.status, hash: credentials.password_hash })
     .from(profiles)
     .innerJoin(credentials, eq(credentials.user_id, profiles.id))
-    .where(eq(profiles.nim, data.nim))
+    .where(
+      data.identifier.includes("@") ? eq(profiles.campus_email, data.identifier) : eq(profiles.nim, data.identifier)
+    )
     .limit(1);
+
+  // Dihitung per akun, agar NIM dan email tidak memberi jatah percobaan ganda
+  const accountKey = row ? `login:user:${row.id}` : `login:nim:${data.identifier}`;
+  await consumeRateLimit(accountKey, 8, WINDOW);
 
   const valid = await verifyPassword(data.pin, row?.hash ?? (await dummyHash));
   if (!row || !valid) throw new SafeAppError(WRONG_LOGIN);
 
-  await clearRateLimit(nimKey);
+  await clearRateLimit(accountKey);
   return { userId: row.id, status: row.status };
 }
 
@@ -190,7 +200,7 @@ export async function resetMemberPin(actor: Actor, input: unknown) {
   const member = await findManageableMember(actor, data.memberId);
   await writePassword(member.id, data.newPin);
   await deleteUserSessions(member.id);
-  await clearRateLimit(`login:nim:${member.nim.toLowerCase()}`);
+  await clearRateLimit(`login:user:${member.id}`);
   return { full_name: member.full_name, nim: member.nim };
 }
 
@@ -240,6 +250,8 @@ export async function setCampusEmail(actor: Actor, memberId: unknown, email: unk
   await assertCampusDomain(member.campus_id, value);
   try {
     await db().update(profiles).set({ campus_email: value }).where(eq(profiles.id, id));
+    // Tautan Google dibuktikan dengan email lama, jadi harus ditautkan ulang
+    if (member.campus_email !== value) await db().delete(googleAccounts).where(eq(googleAccounts.user_id, id));
   } catch (error) {
     if (isDuplicateError(error)) throw new SafeAppError("Email kampus ini sudah dipakai akun lain.");
     throw error;
