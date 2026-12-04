@@ -8,7 +8,7 @@
 | **Versi Dokumen** | v1.0 (MVP + Full Tracking) |
 | **Platform** | Progressive Web App (PWA) — Responsif Mobile-First & Desktop |
 | **Referensi Utama** | `onegenbi.site` |
-| **Tech Stack Target** | Next.js (App Router, TypeScript), Tailwind CSS, Supabase (PostgreSQL, Auth, Storage), Vercel |
+| **Tech Stack Target** | Next.js (App Router, TypeScript), Tailwind CSS, MariaDB/MySQL (Drizzle ORM), Hostinger |
 
 ---
 
@@ -47,7 +47,7 @@ Pengelolaan keaktifan penerima Beasiswa Bank Indonesia di Komisariat Universitas
   * Setelah submit, akun otomatis berstatus `pending`.
 * **Alur Login (NIM + PIN):**
   * Pengguna cukup memasukkan **NIM** dan **PIN/Password**.
-  * *Catatan Implementasi Supabase Auth:* Karena Supabase Auth membutuhkan email secara default, sistem di sisi *frontend/server action* mengonversi NIM menjadi email internal deterministik (contoh: `{nim}@genbiump.internal`) secara transparan agar mahasiswa tidak perlu menghafal email saat login.
+  * *Catatan Implementasi:* Autentikasi dibuat sendiri (hash `scrypt`, sesi di database, cookie `httpOnly`, pembatasan percobaan login). Tidak memakai email.
 * **Proteksi Route:**
   * Jika status `pending`, arahkan ke `/waiting-approval`.
   * Halaman `/admin/*` hanya dapat diakses oleh role `admin` dan `super_admin`.
@@ -131,11 +131,11 @@ Dengan konfigurasi bobot default (dapat diubah oleh Super Admin pada tabel `scor
    * Warna Utama: Biru Tua BI (`#003366`), Biru GenBI (`#0066B3`), Aksen Emas/Amber (`#F59E0B`), Latar Bersih (`#F8FAFC`).
    * Bahasa Antarmuka: 100% Bahasa Indonesia formal-ramah.
 3. **Optimasi Media & Performa:**
-   * Kompresi gambar otomatis di sisi klien (*browser*) sebelum upload ke Supabase Storage (maksimal resolusi `1280px` dan ukuran `< 500KB` untuk foto bukti, maksimal `2MB` untuk PDF sertifikat) agar menghemat kuota *Free Tier* Supabase.
+   * Kompresi gambar otomatis di sisi klien (*browser*) sebelum diunggah ke server (maksimal resolusi `1280px` dan ukuran `< 500KB` untuk foto bukti, maksimal `2MB` untuk PDF sertifikat) agar menghemat ruang disk hosting.
 4. **Keamanan:**
-   * Wajib HTTPS (Vercel) agar API Kamera (`getUserMedia`) berfungsi di Android dan iOS.
-   * **Row Level Security (RLS)** aktif di semua tabel database.
-   * Validasi role dilakukan di sisi database dan Next.js Middleware, bukan hanya menyembunyikan tombol di UI.
+   * Wajib HTTPS agar API Kamera (`getUserMedia`) berfungsi di Android dan iOS.
+   * Setiap aksi server memeriksa sesi dan hak akses; file privat hanya disajikan setelah login.
+   * Validasi role dilakukan di sisi server dan Next.js Proxy, bukan hanya menyembunyikan tombol di UI.
 
 ---
 

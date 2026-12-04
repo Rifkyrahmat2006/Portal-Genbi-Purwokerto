@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Portal GenBI UMP
 
-## Getting Started
+PWA absensi, tracking keaktifan, laporan media sosial, prestasi, dan rapor anggota GenBI Komisariat UMP.
 
-First, run the development server:
+Next.js 16, React 19, Tailwind CSS 4, MariaDB/MySQL (Drizzle ORM).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Menjalankan di lokal
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Database MariaDB 11.8, misalnya dengan podman:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   ```bash
+   podman run -d --name genbi-mariadb -p 127.0.0.1:33066:3306 \
+     -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=genbi \
+     -e MARIADB_USER=genbi -e MARIADB_PASSWORD=<password> \
+     -v genbi-mariadb-data:/var/lib/mysql docker.io/library/mariadb:11.8
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   Setelah komputer dinyalakan ulang: `podman start genbi-mariadb`.
 
-## Learn More
+2. `cp .env.example .env.local`, isi `DB_*` dan `UPLOAD_DIR`.
+3. `npm install`, `npm run db:migrate`, `npm run db:seed`.
+4. `npm run dev`, daftar akun di `/register`, lalu `npm run admin:super -- <NIM>`.
 
-To learn more about Next.js, take a look at the following resources:
+## Perintah
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Perintah | Fungsi |
+|---|---|
+| `npm run build` | build produksi sekaligus cek tipe |
+| `npm run lint` | eslint |
+| `npm test` | tes hak akses dan skor |
+| `npm run db:generate` | buat migrasi setelah mengubah `src/db/schema.ts` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`npm test` memakai database `genbi_test` (isinya dihapus setiap dijalankan). Buat sekali saja dan beri hak akses ke pengguna database.

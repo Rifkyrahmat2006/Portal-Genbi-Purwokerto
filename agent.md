@@ -6,7 +6,8 @@ Aplikasi web PWA (Progressive Web App) untuk absensi, tracking keaktifan, lapora
 ## Tech Stack
 - Framework: Next.js (App Router) + TypeScript
 - Styling: Tailwind CSS + Lucide Icons
-- Database & Storage: Supabase (PostgreSQL + Supabase Storage)
+- Database: MariaDB/MySQL (Drizzle ORM); file unggahan disimpan di disk server, path-nya di database
+- Hosting: Hostinger Node.js web app
 - Fitur Tambahan: html5-qrcode (QR Scanner), qrcode.react (QR Generator), xlsx (Export Excel), jspdf/react-to-print (Cetak Rapor PDF)
 
 ## Standar Desain & Responsivitas
@@ -19,5 +20,5 @@ Aplikasi web PWA (Progressive Web App) untuk absensi, tracking keaktifan, lapora
 ## Aturan Keamanan & Kerja Agen
 - Selalu buat rencana implementasi (*Implementation Plan*) sebelum menulis kode fitur baru.
 - Jangan pernah menaruh API Key rahasia secara langsung di kode; selalu gunakan `.env.local`.
-- Pastikan validasi role (`member`, `admin`, `super_admin`) diterapkan di sisi server/database (Row Level Security Supabase).
+- Pastikan validasi role (`member`, `admin`, `super_admin`) diterapkan di sisi server (`src/server/services/`); browser tidak pernah mengakses database langsung.
 - Setelah menyelesaikan sebuah halaman, uji tampilannya di viewport mobile (390px) dan desktop (1280px).
