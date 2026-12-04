@@ -314,7 +314,7 @@ export function EventFormModal({
             </div>
           )}
 
-          {access.isPusat && (
+          {access.isPusat && !access.scope && (
             <CampusSelect
               value={campusId}
               disabled={isEdit}

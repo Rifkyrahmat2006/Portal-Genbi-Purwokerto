@@ -56,8 +56,10 @@ export function AdminInteractionsClient({
   initialVotes,
   access,
 }: AdminInteractionsClientProps) {
-  const [annCampus, setAnnCampus] = useState<string>(access.scope ?? "");
-  const [pollCampus, setPollCampus] = useState<string>(access.scope ?? "");
+  const [annCampus, setAnnCampus] = useState<string>("");
+  const [pollCampus, setPollCampus] = useState<string>("");
+  // Pilihan kampus hanya ditampilkan saat pusat melihat "Semua Kampus"
+  const chooseCampus = access.isPusat && !access.scope;
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"pengumuman" | "polling">(
     "pengumuman"
@@ -120,7 +122,11 @@ export function AdminInteractionsClient({
     }
   }
 
+  const annTarget = editingAnnId ? annCampus : (access.scope ?? annCampus);
+  const pollTarget = access.scope ?? pollCampus;
+
   function resetAnnForm() {
+    setAnnCampus("");
     setEditingAnnId(null);
     setAnnTitle("");
     setAnnContent("");
@@ -167,7 +173,7 @@ export function AdminInteractionsClient({
     setAnnSaving(true);
     try {
       const payload = {
-        campus_id: annCampus || null,
+        campus_id: annTarget || null,
         title: annTitle.trim(),
         content: annContent.trim(),
         is_pinned: annPinned,
@@ -297,7 +303,7 @@ export function AdminInteractionsClient({
     try {
       const { poll: createdPoll, options: insertedOptions } = await unwrap(
         createPoll({
-          campus_id: pollCampus || null,
+          campus_id: pollTarget || null,
           title: pollTitle.trim(),
           description: pollDescription.trim(),
           target_type: pollTargetType,
@@ -451,7 +457,7 @@ export function AdminInteractionsClient({
             onSubmit={(e) => void handleSaveAnnouncement(e)}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
           >
-            {access.isPusat && (
+            {chooseCampus && (
               <div className="mb-4">
                 <CampusSelect
                   value={annCampus}
@@ -578,7 +584,7 @@ export function AdminInteractionsClient({
 
                 {annTargetType === "division" && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {access.divisionsByCampus[annCampus].map((name) => {
+                    {access.divisionsByCampus[annTarget].map((name) => {
                       const checked = annDivisions.includes(name);
                       return (
                         <label
@@ -765,7 +771,7 @@ export function AdminInteractionsClient({
             onSubmit={(e) => void handleCreatePoll(e)}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
           >
-            {access.isPusat && (
+            {chooseCampus && (
               <div className="mb-4">
                 <CampusSelect
                   value={pollCampus}
@@ -915,7 +921,7 @@ export function AdminInteractionsClient({
 
                 {pollTargetType === "division" && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {access.divisionsByCampus[pollCampus].map((name) => {
+                    {access.divisionsByCampus[pollTarget].map((name) => {
                       const checked = pollDivisions.includes(name);
                       return (
                         <label
