@@ -2,9 +2,22 @@ import { resetDatabase } from "./setup";
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../src/db";
-import { attendances, campuses, credentials, profiles, scoringConfigs } from "../src/db/schema";
+import {
+  achievements,
+  attendances,
+  credentials,
+  divisions,
+  events,
+  faculties,
+  profiles,
+  scoringConfigs,
+  studyPrograms,
+} from "../src/db/schema";
+import { parseBulkPrograms } from "../src/lib/bulk-programs";
+import { seedBaseline } from "../src/server/seed";
+import * as campus from "../src/server/services/campus";
 import type { Actor } from "../src/server/guard";
 import { computeScores } from "../src/server/score-formula";
 import * as admin from "../src/server/services/admin";
@@ -17,6 +30,8 @@ import { bootstrapSuperAdmin, prepareDatabase } from "../src/server/startup";
 import { readStoredFile, saveFile } from "../src/server/storage";
 
 const registration = (nim: string, extra = {}) => ({
+  campus_id: "ump",
+  campus_email: `${nim}@ump.test`,
   nim,
   full_name: `Anggota ${nim}`,
   faculty_code: "FKIP",
@@ -28,9 +43,18 @@ const registration = (nim: string, extra = {}) => ({
   ...extra,
 });
 
-async function makeActor(nim: string, role: Actor["role"] = "member", status: Actor["status"] = "active"): Promise<Actor> {
-  const id = await auth.registerMember(registration(nim), `ip-${nim}`);
-  await db().update(profiles).set({ role, status }).where(eq(profiles.id, id));
+async function makeActor(
+  nim: string,
+  role: Actor["role"] = "member",
+  status: Actor["status"] = "active",
+  extra: Record<string, unknown> = {},
+  campusId?: string | null
+): Promise<Actor> {
+  const id = await auth.registerMember(registration(nim, extra), `ip-${nim}`);
+  await db()
+    .update(profiles)
+    .set({ role, status, ...(campusId === undefined ? {} : { campus_id: campusId }) })
+    .where(eq(profiles.id, id));
   const actor = await findActorByToken(await createSession(id));
   assert.ok(actor);
   return actor;
@@ -57,16 +81,16 @@ const eventInput = (extra = {}) => ({
   ...extra,
 });
 
-let anggota: Actor, lain: Actor, pengurus: Actor, ketua: Actor, pendaftar: Actor, nonaktif: Actor;
+let anggota: Actor, lain: Actor, pengurus: Actor, ketua: Actor, pendaftar: Actor, nonaktif: Actor, pusat: Actor;
 
 before(async () => {
   await resetDatabase();
-  await db().insert(campuses).values({ id: "ump", name: "UMP" });
-  await db().insert(scoringConfigs).values({ campus_id: "ump", period_name: "2026/2027" });
+  await seedBaseline();
   anggota = await makeActor("1000001");
   lain = await makeActor("1000002");
   pengurus = await makeActor("1000003", "admin");
   ketua = await makeActor("1000004", "super_admin");
+  pusat = await makeActor("1000007", "super_admin", "active", {}, null);
   pendaftar = await makeActor("1000005", "member", "pending");
   nonaktif = await makeActor("1000006", "admin", "inactive");
 });
@@ -275,8 +299,182 @@ describe("polling dan skor", () => {
       weight_participation: 0.1,
       target_medsos_reports: 10,
     });
-    const rows = await db().select().from(scoringConfigs).where(eq(scoringConfigs.is_active, true));
+    const rows = await db()
+      .select()
+      .from(scoringConfigs)
+      .where(and(eq(scoringConfigs.is_active, true), eq(scoringConfigs.campus_id, "ump")));
     assert.deepEqual(rows.map((r) => [r.period_name, r.weight_attendance]), [["2027/2028", 0.5]]);
+  });
+});
+
+describe("multi-kampus", () => {
+  let ketuaUnsoed: Actor, adminUnsoed: Actor, anggotaUnsoed: Actor;
+  let unsoed: Record<string, string>;
+
+  before(async () => {
+    await campus.importPrograms(pusat, { campusId: "unsoed", text: "Fakultas Teknik | S1 | Informatika" });
+    const catalog = (await campus.getCatalog()).find((c) => c.id === "unsoed")!;
+    unsoed = {
+      campus_id: "unsoed",
+      faculty_code: catalog.faculties[0].code,
+      prodi_code: catalog.faculties[0].programs[0].code,
+    };
+    const extra = (nim: string) => ({ ...unsoed, campus_email: `${nim}@mhs.unsoed.ac.id` });
+    ketuaUnsoed = await makeActor("3000001", "super_admin", "active", extra("3000001"));
+    adminUnsoed = await makeActor("3000002", "admin", "active", extra("3000002"));
+    anggotaUnsoed = await makeActor("3000003", "member", "active", extra("3000003"));
+  });
+
+  it("seed menyiapkan tiga kampus dan hanya UMP yang punya prodi bawaan", async () => {
+    const catalog = await campus.getCatalog();
+    assert.equal(catalog.length, 3);
+    assert.equal(catalog.find((c) => c.id === "ump")!.faculties.length, 11);
+    assert.equal(catalog.find((c) => c.id === "uinsaizu")!.faculties.length, 0);
+    assert.ok(catalog.every((c) => c.divisions.length >= 7));
+  });
+
+  it("email kampus wajib, berdomain benar, dan unik", async () => {
+    const attempt = (campus_email: string) =>
+      auth.registerMember(registration("3000009", { ...unsoed, campus_email }), "ip-email");
+    await assert.rejects(attempt(""), /email/i);
+    await assert.rejects(attempt("orang@gmail.com"), /@mhs\.unsoed\.ac\.id/);
+    await assert.rejects(attempt("3000001@MHS.UNSOED.AC.ID"), /sudah dipakai/);
+    await assert.rejects(auth.setCampusEmail(anggotaUnsoed, anggotaUnsoed.id, "baru@mhs.unsoed.ac.id"), /izin/);
+    assert.equal(
+      (await auth.setCampusEmail(adminUnsoed, anggotaUnsoed.id, "baru@mhs.unsoed.ac.id")).campus_email,
+      "baru@mhs.unsoed.ac.id"
+    );
+  });
+
+  it("prodi kampus lain tidak bisa dipakai saat registrasi", async () => {
+    await assert.rejects(
+      auth.registerMember(registration("3000010", { campus_id: "uinsaizu" }), "ip-x"),
+      /tidak dikenal/
+    );
+  });
+
+  it("admin dan ketua tidak bisa menyentuh kampus lain", async () => {
+    const event = await admin.saveEvent(pengurus, null, eventInput());
+    const [record] = await db().select().from(achievements).limit(1);
+    for (const actor of [adminUnsoed, ketuaUnsoed]) {
+      await assert.rejects(admin.saveEvent(actor, event.id, eventInput()), /kewenangan/);
+      await assert.rejects(admin.deleteEvent(actor, event.id), /kewenangan/);
+      await assert.rejects(admin.getEventAttendanceData(actor, event.id), /kewenangan/);
+      await assert.rejects(auth.setMemberStatus(actor, anggota.id, "inactive"), /kewenangan/);
+      await assert.rejects(
+        admin.verifyRecord(actor, { table: "achievements", id: record.id, status: "rejected", notes: null }),
+        /kewenangan/
+      );
+    }
+    await assert.rejects(auth.resetMemberPin(ketuaUnsoed, { memberId: anggota.id, newPin: "999999" }), /kewenangan/);
+    await assert.rejects(campus.addDivision(ketuaUnsoed, { campusId: "ump", name: "X" }), /kewenangan/);
+    await assert.rejects(campus.addDivision(adminUnsoed, { campusId: "unsoed", name: "X" }), /Super Admin/);
+  });
+
+  it("data baru selain dari pusat selalu masuk ke kampus sendiri", async () => {
+    const own = await admin.saveEvent(adminUnsoed, null, eventInput({ campus_id: "ump" }));
+    assert.equal(own.campus_id, "unsoed");
+    const joint = await admin.saveEvent(pusat, null, eventInput({ campus_id: null }));
+    assert.equal(joint.campus_id, null);
+    await assert.rejects(admin.deleteEvent(adminUnsoed, joint.id), /kewenangan/);
+
+    // Kegiatan kampus lain tidak bisa diabsen, kegiatan gabungan bisa
+    const umpEvent = await admin.saveEvent(pengurus, null, eventInput());
+    const body = async (eventId: string) => ({
+      eventId,
+      latitude: -7.4136,
+      longitude: 109.2725,
+      proofPath: await upload(anggotaUnsoed, "attendance-proofs"),
+    });
+    await assert.rejects(submitSelfie(anggotaUnsoed, await body(umpEvent.id)), /tidak ditemukan/);
+    assert.equal((await submitSelfie(anggotaUnsoed, await body(joint.id))).attendance.status, "hadir");
+    const data = await admin.getEventAttendanceData(adminUnsoed, joint.id);
+    assert.ok(data.members.length > 0 && data.members.every((m) => m.nim.startsWith("3")));
+  });
+
+  it("peran ketua hanya ditetapkan pusat", async () => {
+    await assert.rejects(auth.setMemberRole(ketuaUnsoed, { memberId: adminUnsoed.id, role: "super_admin" }), /pusat/);
+    await auth.setMemberRole(ketuaUnsoed, { memberId: anggotaUnsoed.id, role: "admin" });
+    await auth.setMemberRole(ketuaUnsoed, { memberId: anggotaUnsoed.id, role: "member" });
+    await assert.rejects(auth.setMemberRole(ketuaUnsoed, { memberId: pusat.id, role: "member" }), /kewenangan/);
+  });
+
+  it("nama ketua dan medsos bersama hanya milik pusat", async () => {
+    const profile = {
+      campusId: "unsoed",
+      leader_name: "Ketua Baru",
+      email_domains: ["@mhs.unsoed.ac.id"],
+      latitude: -7.4,
+      longitude: 109.2,
+    };
+    await assert.rejects(campus.updateCampusProfile(ketuaUnsoed, profile), /pusat/);
+    assert.deepEqual((await campus.updateCampusProfile(pusat, profile)).email_domains, ["mhs.unsoed.ac.id"]);
+
+    const target = { platform: "instagram", account_name: "Akun", account_handle: "@akun", is_active: true };
+    assert.equal((await admin.saveMedsosTarget(ketuaUnsoed, null, { ...target, campus_id: null })).campus_id, "unsoed");
+    const shared = await admin.saveMedsosTarget(pusat, null, { ...target, campus_id: null });
+    await assert.rejects(admin.deleteMedsosTarget(ketuaUnsoed, shared.id), /kewenangan/);
+  });
+
+  it("impor massal membaca tab dan pemisah, menolak baris salah, melewati duplikat", async () => {
+    const parsed = parseBulkPrograms(
+      "Fakultas\tJenjang\tProgram Studi\nFakultas Hukum\ts1\tIlmu Hukum\nFakultas Hukum; S1; Ilmu Hukum\nsalah"
+    );
+    assert.equal(parsed.rows.length, 1);
+    assert.equal(parsed.duplicates, 1);
+    assert.equal(parsed.errors.length, 1);
+    await assert.rejects(campus.importPrograms(ketuaUnsoed, { campusId: "unsoed", text: "salah" }), /Baris 1/);
+
+    const result = await campus.importPrograms(ketuaUnsoed, {
+      campusId: "unsoed",
+      text: "Fakultas Hukum | S1 | Ilmu Hukum\nfakultas teknik | S1 | Informatika",
+    });
+    assert.deepEqual(result, { added: 1, skipped: 1, newFaculties: 1 });
+    const [{ id }] = await db()
+      .select()
+      .from(faculties)
+      .where(and(eq(faculties.campus_id, "unsoed"), eq(faculties.name, "Fakultas Hukum")));
+    await campus.deleteFaculty(ketuaUnsoed, id);
+    assert.equal(await db().$count(studyPrograms, eq(studyPrograms.faculty_id, id)), 0);
+  });
+
+  it("ganti nama dan hapus divisi memindahkan anggota serta target, hanya di kampus itu", async () => {
+    const find = async (campusId: string, name: string) =>
+      (await db().select().from(divisions).where(and(eq(divisions.campus_id, campusId), eq(divisions.name, name))))[0];
+    const divisionOf = async (actor: Actor) =>
+      (await db().select().from(profiles).where(eq(profiles.id, actor.id)))[0].division;
+    const event = await admin.saveEvent(
+      adminUnsoed,
+      null,
+      eventInput({ target_type: "division", target_divisions: ["Pendidikan"] })
+    );
+
+    await campus.renameDivision(ketuaUnsoed, (await find("unsoed", "Pendidikan")).id, "Edukasi");
+    assert.equal(await divisionOf(anggotaUnsoed), "Edukasi");
+    assert.equal(await divisionOf(anggota), "Pendidikan");
+
+    const edukasi = await find("unsoed", "Edukasi");
+    assert.equal(await campus.countDivisionMembers(ketuaUnsoed, edukasi.id), 3);
+    await assert.rejects(campus.deleteDivision(ketuaUnsoed, edukasi.id, null), /pengganti/);
+    await assert.rejects(
+      campus.deleteDivision(ketuaUnsoed, edukasi.id, (await find("ump", "Kewirausahaan")).id),
+      /pengganti/
+    );
+    await campus.deleteDivision(ketuaUnsoed, edukasi.id, (await find("unsoed", "Kewirausahaan")).id);
+    assert.equal(await divisionOf(anggotaUnsoed), "Kewirausahaan");
+    const [stored] = await db().select().from(events).where(eq(events.id, event.id));
+    assert.deepEqual(stored.target_divisions, ["Kewirausahaan"]);
+  });
+
+  it("skor dihitung per kampus dan akun pusat tidak dinilai", async () => {
+    const own = await getMemberScores("unsoed");
+    assert.ok(own.length > 0 && own.every((s) => s.campus_id === "unsoed"));
+    assert.ok(!(await getMemberScores()).some((s) => s.user_id === pusat.id));
+  });
+
+  it("pemindahan data tahap 1 tidak berulang", async () => {
+    await seedBaseline();
+    assert.ok((await db().$count(events, isNull(events.campus_id))) > 0);
   });
 });
 
