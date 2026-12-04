@@ -325,11 +325,16 @@ describe("multi-kampus", () => {
     anggotaUnsoed = await makeActor("3000003", "member", "active", extra("3000003"));
   });
 
-  it("seed menyiapkan tiga kampus dan hanya UMP yang punya prodi bawaan", async () => {
+  it("seed menyiapkan tiga kampus beserta program studinya", async () => {
     const catalog = await campus.getCatalog();
     assert.equal(catalog.length, 3);
     assert.equal(catalog.find((c) => c.id === "ump")!.faculties.length, 11);
-    assert.equal(catalog.find((c) => c.id === "uinsaizu")!.faculties.length, 0);
+    const uinFaculties = catalog.find((c) => c.id === "uinsaizu")!.faculties;
+    assert.equal(uinFaculties.length, 6);
+    assert.equal(uinFaculties.flatMap((f) => f.programs).length, 26);
+    const unsoedFaculties = catalog.find((c) => c.id === "unsoed")!.faculties;
+    assert.equal(unsoedFaculties.length, 12);
+    assert.equal(unsoedFaculties.flatMap((f) => f.programs).length, 66);
     assert.ok(catalog.every((c) => c.divisions.length >= 7));
   });
 
@@ -427,13 +432,13 @@ describe("multi-kampus", () => {
 
     const result = await campus.importPrograms(ketuaUnsoed, {
       campusId: "unsoed",
-      text: "Fakultas Hukum | S1 | Ilmu Hukum\nfakultas teknik | S1 | Informatika",
+      text: "Fakultas Uji | S1 | Ilmu Uji\nfakultas teknik | S1 | Informatika",
     });
     assert.deepEqual(result, { added: 1, skipped: 1, newFaculties: 1 });
     const [{ id }] = await db()
       .select()
       .from(faculties)
-      .where(and(eq(faculties.campus_id, "unsoed"), eq(faculties.name, "Fakultas Hukum")));
+      .where(and(eq(faculties.campus_id, "unsoed"), eq(faculties.name, "Fakultas Uji")));
     await campus.deleteFaculty(ketuaUnsoed, id);
     assert.equal(await db().$count(studyPrograms, eq(studyPrograms.faculty_id, id)), 0);
   });

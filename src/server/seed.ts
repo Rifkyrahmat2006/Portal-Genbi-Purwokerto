@@ -1,4 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { UINSAIZU_PROGRAMS } from "@/data/uinsaizu-prodi";
+import { UNSOED_PROGRAMS } from "@/data/unsoed-prodi";
 import umpData from "@/data/ump-fakultas-prodi.json";
 import { db } from "@/db";
 import {
@@ -14,7 +16,8 @@ import {
   scoringConfigs,
   studyPrograms,
 } from "@/db/schema";
-import { CAMPUSES } from "@/lib/campuses";
+import { parseBulkPrograms } from "@/lib/bulk-programs";
+import { CAMPUSES, type CampusId } from "@/lib/campuses";
 import { isDuplicateError } from "./db-errors";
 
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
@@ -31,6 +34,28 @@ async function once(name: string, work: (tx: Tx) => Promise<void>) {
     // Sudah pernah dijalankan; error duplikat lain dari `work` tidak boleh ikut tertelan
     const [done] = await db().select().from(dataMigrations).where(eq(dataMigrations.name, name)).limit(1);
     if (!done) throw error;
+  }
+}
+
+/** Menambahkan prodi awal sebuah kampus; yang sudah diketik manual dipertahankan. */
+async function addPrograms(tx: Tx, campusId: CampusId, source: string) {
+  const prefix = campusId.toUpperCase();
+  const existing = await tx.select().from(faculties).where(eq(faculties.campus_id, campusId));
+  const facultyIds = new Map(existing.map((f) => [f.name.toLowerCase(), f.id]));
+
+  for (const [index, row] of parseBulkPrograms(source).rows.entries()) {
+    let facultyId = facultyIds.get(row.faculty.toLowerCase());
+    if (!facultyId) {
+      facultyId = crypto.randomUUID();
+      await tx
+        .insert(faculties)
+        .values({ id: facultyId, campus_id: campusId, code: `${prefix}-F${index}`, name: row.faculty });
+      facultyIds.set(row.faculty.toLowerCase(), facultyId);
+    }
+    await tx
+      .insert(studyPrograms)
+      .values({ faculty_id: facultyId, code: `${prefix}-P${index}`, name: row.name, degree: row.degree })
+      .onDuplicateKeyUpdate({ set: { faculty_id: facultyId } });
   }
 }
 
@@ -120,4 +145,7 @@ export async function seedBaseline() {
     // Super Admin dari tahap 1 menjadi akun pusat
     await tx.update(profiles).set({ campus_id: null }).where(eq(profiles.role, "super_admin"));
   });
+
+  await once("prodi-unsoed-2026", (tx) => addPrograms(tx, "unsoed", UNSOED_PROGRAMS));
+  await once("prodi-uinsaizu-2026", (tx) => addPrograms(tx, "uinsaizu", UINSAIZU_PROGRAMS));
 }
