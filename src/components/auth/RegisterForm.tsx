@@ -174,7 +174,7 @@ export function RegisterForm({ catalog }: { catalog: CampusCatalog[] }) {
 
   if (!campus) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 sm:px-6 sm:py-10">
+      <div className="flex min-h-screen flex-col justify-center bg-[#F8FAFC] px-4 py-6 sm:px-6 sm:py-10">
         <div className="mx-auto w-full max-w-3xl">
           <AuthBrandHeader
             title="Registrasi Anggota Baru"
