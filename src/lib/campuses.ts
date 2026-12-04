@@ -20,7 +20,7 @@ export const CAMPUSES = [
     id: "unsoed",
     shortName: "Unsoed",
     name: "Universitas Jenderal Soedirman",
-    logo: "/icons/logo-unsoed.png",
+    logo: "/icons/logo-unsoed-resmi.png",
     latitude: -7.4041,
     longitude: 109.2474,
   },
