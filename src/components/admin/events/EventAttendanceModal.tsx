@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getEventAttendanceData } from "@/server/actions/admin";
 import { getProofUrl } from "@/lib/image-upload";
+import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
 import { formatWibDateRange, formatWibDateTime } from "@/lib/event-helpers";
 import type { AdminEventRow } from "@/components/admin/events/EventFormModal";
 import type {
@@ -76,7 +77,7 @@ export function EventAttendanceModal({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("all");
-  const [openingProofId, setOpeningProofId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,17 +167,6 @@ export function EventAttendanceModal({
     if (filter === "all") return records;
     return records.filter((r) => r.status === filter);
   }, [filter, records]);
-
-  function handleViewProof(userId: string, proofPath: string) {
-    setOpeningProofId(userId);
-    const url = getProofUrl("attendance-proofs", proofPath);
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
-    } else {
-      setErrorMsg("Tidak dapat membuka file bukti kehadiran.");
-    }
-    setOpeningProofId(null);
-  }
 
   function handleExportExcel() {
     const rows = records.map((r, index) => ({
@@ -365,19 +355,13 @@ export function EventAttendanceModal({
                             <button
                               type="button"
                               onClick={() =>
-                                void handleViewProof(
-                                  row.user_id,
-                                  row.proof_url as string
-                                )
+                                setPreview(row.proof_url)
                               }
-                              disabled={openingProofId === row.user_id}
                               className="mt-1 inline-flex items-center gap-1 font-semibold text-genbi-blue hover:underline"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
                               <span>
-                                {openingProofId === row.user_id
-                                  ? "Membuka..."
-                                  : "Lihat Bukti"}
+                                Lihat Bukti
                               </span>
                             </button>
                           )}
@@ -391,6 +375,12 @@ export function EventAttendanceModal({
           )}
         </div>
       </div>
+      <ProofPreviewModal
+        title="Bukti Kehadiran"
+        url={preview ? getProofUrl("attendance-proofs", preview) : null}
+        pathHint={preview}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 }

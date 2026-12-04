@@ -4,11 +4,12 @@ import { useState } from "react";
 import {
   CheckCircle2,
   Clock,
-  ExternalLink,
+  ImageIcon,
   MapPin,
   XCircle,
 } from "lucide-react";
 import { getProofUrl } from "@/lib/image-upload";
+import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
 import {
   EVENT_CATEGORY_LABELS,
   formatWibDateRange,
@@ -78,16 +79,7 @@ const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {
 };
 
 export function AttendanceHistoryList({ items }: AttendanceHistoryListProps) {
-  const [openingId, setOpeningId] = useState<string | null>(null);
-
-  function handleOpenProof(itemId: string, proofPath: string) {
-    setOpeningId(itemId);
-    const url = getProofUrl("attendance-proofs", proofPath);
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
-    setOpeningId(null);
-  }
+  const [preview, setPreview] = useState<string | null>(null);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -197,17 +189,12 @@ export function AttendanceHistoryList({ items }: AttendanceHistoryListProps) {
                 {item.proof_url && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void handleOpenProof(item.id, item.proof_url as string)
-                    }
-                    disabled={openingId === item.id}
+                    onClick={() => setPreview(item.proof_url)}
                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-genbi-blue hover:underline"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    <ImageIcon className="h-3.5 w-3.5" />
                     <span>
-                      {openingId === item.id
-                        ? "Membuka bukti..."
-                        : "Lihat Foto Bukti"}
+                      Lihat Foto Bukti
                     </span>
                   </button>
                 )}
@@ -216,6 +203,12 @@ export function AttendanceHistoryList({ items }: AttendanceHistoryListProps) {
           })}
         </div>
       )}
+      <ProofPreviewModal
+        title="Foto Bukti Absensi"
+        url={preview ? getProofUrl("attendance-proofs", preview) : null}
+        pathHint={preview}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 }
