@@ -53,7 +53,9 @@ Fixed campus identity (name, logo, default coordinates) is in `lib/campuses.ts`.
 One-time data changes go through `once()` in `server/seed.ts`, so they never overwrite manual edits.
 
 ### Auth
-NIM + PIN. `profiles` holds role (member/admin/super_admin) and status (pending/active/inactive/rejected); hashes live apart in `credentials` so profile rows are safe to send to clients. Sessions are random tokens stored hashed in `sessions`, in an httpOnly cookie. Login, registration, PIN change and upload are rate limited (`server/rate-limit.ts`).
+NIM or campus email + PIN, plus optional Google sign-in. `profiles` holds role (member/admin/super_admin) and status (pending/active/inactive/rejected); hashes live apart in `credentials` so profile rows are safe to send to clients. Sessions are random tokens stored hashed in `sessions`, in an httpOnly cookie. Login, registration, PIN change and upload are rate limited (`server/rate-limit.ts`).
+
+Google (`server/google-oauth.ts`, `server/services/google.ts`, `api/auth/google/*`) is authorization code + PKCE. Login only works for accounts the owner linked from Profil (matched by Google `sub`, never by email alone); changing the campus email removes the link. Routes that read optional env vars must call `await connection()`, otherwise the build prerenders them without the variables.
 
 `src/proxy.ts` redirects: no session → `/login`; pending/rejected → `/waiting-approval`; `/admin/*` needs an active admin; `/admin/pengaturan` needs super_admin. It skips `/api/*`.
 

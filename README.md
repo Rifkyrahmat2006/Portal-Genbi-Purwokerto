@@ -49,12 +49,13 @@ Next.js 16, React 19, Tailwind CSS 4, MariaDB/MySQL (Drizzle ORM).
 
 Registrasi sebuah kampus baru terbuka setelah fakultas/prodinya diisi di **Panel Admin → Kelola Kampus**.
 
-## Rencana berikutnya: login Google
+## Login
 
-Belum dikerjakan. Rancangannya:
+Anggota masuk dengan **NIM atau email kampus** ditambah PIN. Login Google opsional:
 
-- Pengguna menautkan akun Google satu kali saat sudah masuk dengan PIN; email Google terverifikasi harus sama dengan
-  email kampus yang tersimpan. Sesudahnya bisa login langsung dengan Google.
-- Mencocokkan Google langsung dengan email yang diketik saat registrasi tidak aman: orang bisa mendaftar memakai
-  email milik orang lain.
-- Membutuhkan OAuth Client dari Google Cloud.
+1. Di Google Cloud Console buat OAuth client bertipe *Web application* dengan redirect URI
+   `{APP_URL}/api/auth/google/callback`.
+2. Isi `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (di hosting: environment variables, lalu deploy ulang).
+3. Anggota menautkan Google sekali dari menu **Profil**; email Google harus sama dengan email kampusnya.
+
+Email saja tidak cukup untuk masuk lewat Google, karena email saat registrasi belum dibuktikan milik pendaftar.
