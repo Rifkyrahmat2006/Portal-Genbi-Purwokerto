@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { asc, desc } from "drizzle-orm";
+import { db } from "@/db";
+import { medsosTargets, scoringConfigs } from "@/db/schema";
+import { requireSuperAdminPage } from "@/server/session";
 import { AdminSettingsClient } from "@/components/admin/settings/AdminSettingsClient";
 
 export const metadata: Metadata = {
@@ -11,45 +13,17 @@ export const metadata: Metadata = {
 
 async function AdminSettingsLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  await requireSuperAdminPage();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status !== "active" ||
-    myProfile.role !== "super_admin"
-  ) {
-    redirect("/admin");
-  }
-
-  const [configsRes, targetsRes] = await Promise.all([
-    supabase
-      .from("scoring_configs")
-      .select("*")
-      .order("is_active", { ascending: false })
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("medsos_targets")
-      .select("*")
-      .order("created_at", { ascending: true }),
+  const [configRows, targetRows] = await Promise.all([
+    db().select().from(scoringConfigs).orderBy(desc(scoringConfigs.is_active), desc(scoringConfigs.created_at)),
+    db().select().from(medsosTargets).orderBy(asc(medsosTargets.created_at)),
   ]);
 
   return (
     <AdminSettingsClient
-      initialConfig={configsRes.data?.[0] ?? null}
-      initialTargets={targetsRes.data ?? []}
+      initialConfig={configRows[0] ?? null}
+      initialTargets={targetRows}
     />
   );
 }

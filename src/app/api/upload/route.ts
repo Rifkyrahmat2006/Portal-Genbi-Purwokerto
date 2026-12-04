@@ -1,8 +1,9 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { consumeRateLimit } from "@/server/rate-limit";
+import { withActor } from "@/server/route";
+import { saveFile } from "@/server/storage";
 import {
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_IMAGE_MIME_TYPES,
@@ -89,27 +90,8 @@ async function reencodeAndStripImageMetadata(
 }
 
 export async function POST(request: Request) {
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: "Sesi login tidak ditemukan. Silakan masuk kembali." },
-        { status: 401 }
-      );
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, status")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (!profile || profile.status !== "active") {
+  return withActor(request, async (user) => {
+    if (user.status !== "active") {
       return NextResponse.json(
         {
           error:
@@ -118,6 +100,8 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
+    // Batasi unggahan agar satu akun tidak bisa memenuhi disk hosting
+    await consumeRateLimit(`upload:${user.id}`, 60, 60 * 60);
 
     const formData = await request.formData().catch(() => null);
     if (!formData) {
@@ -299,25 +283,7 @@ export async function POST(request: Request) {
     }
 
     // 4. Rename paksa ke UUID acak dalam path `{user_id}/{uuid}.{ext}`
-    const storagePath = `${user.id}/${crypto.randomUUID()}.${finalExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from(bucket)
-      .upload(storagePath, finalBuffer, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: finalMime,
-      });
-
-    if (uploadError) {
-      return NextResponse.json(
-        {
-          error:
-            "Gagal menyimpan berkas ke penyimpanan cloud. Pastikan batas ukuran bucket terpenuhi.",
-        },
-        { status: 500 }
-      );
-    }
+    const storagePath = await saveFile(bucket, user.id, finalExt, finalBuffer);
 
     return NextResponse.json(
       {
@@ -328,11 +294,5 @@ export async function POST(request: Request) {
       },
       { status: 201 }
     );
-  } catch {
-    return NextResponse.json(
-      { error: "Terjadi kesalahan server saat memproses unggahan berkas." },
-      { status: 500 }
-    );
-  }
+  });
 }
-

@@ -15,8 +15,9 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getSignedProofUrl, uploadProofFile } from "@/lib/image-upload";
+import { unwrap } from "@/lib/action-result";
+import { saveAchievement, saveBusyness } from "@/server/actions/member";
+import { getProofUrl, uploadProofFile } from "@/lib/image-upload";
 import {
   ACHIEVEMENT_LEVELS,
   ACHIEVEMENT_LEVEL_LABELS,
@@ -117,8 +118,7 @@ export function MemberTrackingClient({
     setOpeningPreviewId(itemId);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const signedUrl = await getSignedProofUrl(supabase, bucket, path);
+      const signedUrl = getProofUrl(bucket, path);
       if (!signedUrl) {
         setFeedback({
           type: "error",
@@ -183,11 +183,10 @@ export function MemberTrackingClient({
 
     setAchLoading(true);
     try {
-      const supabase = createClient();
       let certPath: string | null = null;
 
       if (achFile) {
-        const uploaded = await uploadProofFile(supabase, {
+        const uploaded = await uploadProofFile({
           bucket: "certificates",
           userId,
           file: achFile,
@@ -196,26 +195,19 @@ export function MemberTrackingClient({
         certPath = uploaded.path;
       }
 
-      if (editingAchievementId) {
-        const existing = achievements.find((a) => a.id === editingAchievementId);
-        const { data, error } = await supabase
-          .from("achievements")
-          .update({
-            title: achTitle.trim(),
-            organizer: achOrganizer.trim(),
-            level: achLevel,
-            rank_achieved: achRank.trim(),
-            event_date: achDate,
-            certificate_url: certPath ?? existing?.certificate_url ?? "",
-            verification_status: "pending",
-            admin_notes: null,
-          })
-          .eq("id", editingAchievementId)
-          .eq("user_id", userId)
-          .select("*")
-          .single();
+      const data = await unwrap(
+        saveAchievement({
+          id: editingAchievementId,
+          title: achTitle.trim(),
+          organizer: achOrganizer.trim(),
+          level: achLevel,
+          rank_achieved: achRank.trim(),
+          event_date: achDate,
+          certificate_path: certPath,
+        })
+      );
 
-        if (error) throw error;
+      if (editingAchievementId) {
         setAchievements((prev) =>
           prev.map((a) => (a.id === data.id ? data : a))
         );
@@ -224,22 +216,6 @@ export function MemberTrackingClient({
           text: "Data prestasi diperbarui dan dikirim ulang untuk verifikasi admin.",
         });
       } else {
-        const { data, error } = await supabase
-          .from("achievements")
-          .insert({
-            user_id: userId,
-            title: achTitle.trim(),
-            organizer: achOrganizer.trim(),
-            level: achLevel,
-            rank_achieved: achRank.trim(),
-            event_date: achDate,
-            certificate_url: certPath as string,
-            verification_status: "pending",
-          })
-          .select("*")
-          .single();
-
-        if (error) throw error;
         setAchievements((prev) => [data, ...prev]);
         setFeedback({
           type: "success",
@@ -313,11 +289,10 @@ export function MemberTrackingClient({
 
     setBusyLoading(true);
     try {
-      const supabase = createClient();
       let proofPath: string | null = null;
 
       if (busyFile) {
-        const uploaded = await uploadProofFile(supabase, {
+        const uploaded = await uploadProofFile({
           bucket: "busyness-proofs",
           userId,
           file: busyFile,
@@ -326,26 +301,19 @@ export function MemberTrackingClient({
         proofPath = uploaded.path;
       }
 
-      if (editingBusynessId) {
-        const existing = busynessList.find((b) => b.id === editingBusynessId);
-        const { data, error } = await supabase
-          .from("busyness_records")
-          .update({
-            type: busyType,
-            institution_name: busyInstitution.trim(),
-            start_date: busyStartDate,
-            end_date: busyEndDate || null,
-            description: busyDescription.trim() || null,
-            proof_url: proofPath ?? existing?.proof_url ?? null,
-            verification_status: "pending",
-            admin_notes: null,
-          })
-          .eq("id", editingBusynessId)
-          .eq("user_id", userId)
-          .select("*")
-          .single();
+      const data = await unwrap(
+        saveBusyness({
+          id: editingBusynessId,
+          type: busyType,
+          institution_name: busyInstitution.trim(),
+          start_date: busyStartDate,
+          end_date: busyEndDate || null,
+          description: busyDescription.trim(),
+          proof_path: proofPath,
+        })
+      );
 
-        if (error) throw error;
+      if (editingBusynessId) {
         setBusynessList((prev) =>
           prev.map((b) => (b.id === data.id ? data : b))
         );
@@ -354,22 +322,6 @@ export function MemberTrackingClient({
           text: "Data kesibukan diperbarui dan dikirim ulang untuk verifikasi admin.",
         });
       } else {
-        const { data, error } = await supabase
-          .from("busyness_records")
-          .insert({
-            user_id: userId,
-            type: busyType,
-            institution_name: busyInstitution.trim(),
-            start_date: busyStartDate,
-            end_date: busyEndDate || null,
-            description: busyDescription.trim() || null,
-            proof_url: proofPath,
-            verification_status: "pending",
-          })
-          .select("*")
-          .single();
-
-        if (error) throw error;
         setBusynessList((prev) => [data, ...prev]);
         setFeedback({
           type: "success",

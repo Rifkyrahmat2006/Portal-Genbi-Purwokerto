@@ -8,6 +8,6 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", () => {
-  // Pass-through default agar data autentikasi & Supabase selalu segar.
+  // Pass-through default agar data autentikasi & data selalu segar.
 });
 

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import {
   ArrowRight,
@@ -12,7 +11,10 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { db } from "@/db";
+import { achievements, attendances, busynessRecords, events, medsosReports, profiles } from "@/db/schema";
+import { requireAdminPage } from "@/server/session";
 import {
   formatPeriodMonthLabel,
   getWibPeriodMonth,
@@ -37,91 +39,37 @@ function getWibMonthBoundsIso(periodMonth: string) {
 
 async function AdminSummaryContent() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status === "pending" ||
-    myProfile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  if (
-    myProfile.status !== "active" ||
-    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-  ) {
-    redirect("/dashboard");
-  }
+  await requireAdminPage();
 
   const currentPeriodMonth = getWibPeriodMonth();
   const currentMonthLabel = formatPeriodMonthLabel(currentPeriodMonth);
   const { startIso, endIso } = getWibMonthBoundsIso(currentPeriodMonth);
 
   const [
-    activeMembersRes,
-    pendingMembersRes,
-    monthEventsRes,
-    pendingAttendanceRes,
-    pendingMedsosRes,
-    pendingAchievementsRes,
-    pendingBusynessRes,
+    activeMembers,
+    pendingMembers,
+    monthEvents,
+    pendingAttendance,
+    pendingMedsos,
+    pendingAchievements,
+    pendingBusyness,
   ] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "active"),
-    supabase
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending"),
-    supabase
-      .from("events")
-      .select("id", { count: "exact", head: true })
-      .gte("start_time", startIso)
-      .lte("start_time", endIso),
-    supabase
-      .from("attendances")
-      .select("id", { count: "exact", head: true })
-      .eq("verification_status", "pending"),
-    supabase
-      .from("medsos_reports")
-      .select("id", { count: "exact", head: true })
-      .eq("verification_status", "pending"),
-    supabase
-      .from("achievements")
-      .select("id", { count: "exact", head: true })
-      .eq("verification_status", "pending"),
-    supabase
-      .from("busyness_records")
-      .select("id", { count: "exact", head: true })
-      .eq("verification_status", "pending"),
+    db().$count(profiles, eq(profiles.status, "active")),
+    db().$count(profiles, eq(profiles.status, "pending")),
+    db().$count(events, and(gte(events.start_time, startIso), lte(events.start_time, endIso))),
+    db().$count(attendances, eq(attendances.verification_status, "pending")),
+    db().$count(medsosReports, eq(medsosReports.verification_status, "pending")),
+    db().$count(achievements, eq(achievements.verification_status, "pending")),
+    db().$count(busynessRecords, eq(busynessRecords.verification_status, "pending")),
   ]);
 
-  const pendingAttendance = pendingAttendanceRes.count ?? 0;
-  const pendingMedsos = pendingMedsosRes.count ?? 0;
-  const pendingAchievements = pendingAchievementsRes.count ?? 0;
-  const pendingBusyness = pendingBusynessRes.count ?? 0;
   const totalValidationQueue =
     pendingAttendance + pendingMedsos + pendingAchievements + pendingBusyness;
 
   const stats = [
     {
       label: "Total Anggota Aktif",
-      value: activeMembersRes.count ?? 0,
+      value: activeMembers,
       sublabel: "Akun mahasiswa terverifikasi",
       href: "/admin/anggota",
       icon: Users,
@@ -129,7 +77,7 @@ async function AdminSummaryContent() {
     },
     {
       label: "Pendaftar Pending",
-      value: pendingMembersRes.count ?? 0,
+      value: pendingMembers,
       sublabel: "Menunggu aktivasi admin",
       href: "/admin/anggota",
       icon: UserCheck,
@@ -145,7 +93,7 @@ async function AdminSummaryContent() {
     },
     {
       label: "Kegiatan Bulan Ini",
-      value: monthEventsRes.count ?? 0,
+      value: monthEvents,
       sublabel: currentMonthLabel,
       href: "/admin/kegiatan",
       icon: CalendarCog,
@@ -160,8 +108,8 @@ async function AdminSummaryContent() {
       desc: "Setujui pendaftar mahasiswa UMP, cari anggota, dan atur peran.",
       icon: Users,
       badge:
-        (pendingMembersRes.count ?? 0) > 0
-          ? `${pendingMembersRes.count} pending`
+        pendingMembers > 0
+          ? `${pendingMembers} pending`
           : null,
     },
     {

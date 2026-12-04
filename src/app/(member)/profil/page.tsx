@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { profiles } from "@/db/schema";
+import { getMemberScores } from "@/server/services/scores";
+import { requireMember } from "@/server/session";
 import { MemberProfileClient } from "@/components/profile/MemberProfileClient";
 
 export const metadata: Metadata = {
@@ -11,36 +14,18 @@ export const metadata: Metadata = {
 
 async function ProfileContentLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const actor = await requireMember();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const [{ data: profile }, { data: scoreRow }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    supabase
-      .from("v_member_scores")
-      .select("total_score")
-      .eq("user_id", user.id)
-      .maybeSingle(),
+  const [[profile], scores] = await Promise.all([
+    db().select().from(profiles).where(eq(profiles.id, actor.id)).limit(1),
+    actor.status === "active" ? getMemberScores() : [],
   ]);
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
+  const scoreRow = scores.find((score) => score.user_id === actor.id);
 
   return (
     <MemberProfileClient
       initialProfile={profile}
-      totalScore={scoreRow ? Number(scoreRow.total_score) : 0}
+      totalScore={scoreRow?.total_score ?? 0}
     />
   );
 }

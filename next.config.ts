@@ -2,25 +2,25 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
-const contentSecurityPolicy = [
+const buildCsp = (frameAncestors: string) => [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co https://*.tile.openstreetmap.org https://server.arcgisonline.com",
+  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "connect-src 'self'",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://*.supabase.co blob:",
+  "frame-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  `frame-ancestors ${frameAncestors}`,
 ].join("; ");
 
 const securityHeaders = [
   {
     key: "Content-Security-Policy",
-    value: contentSecurityPolicy,
+    value: buildCsp("'none'"),
   },
   {
     key: "X-Content-Type-Options",
@@ -67,6 +67,14 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        // Pratinjau PDF memakai iframe dari situs sendiri
+        source: "/api/files/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: buildCsp("'self'") },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
       },
     ];
   },

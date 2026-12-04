@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { isAdmin } from "@/server/guard";
+import { getActor } from "@/server/session";
 import {
   getFirstZodErrorMessage,
   sanitizedTextSchema,
@@ -43,29 +44,16 @@ interface NominatimItem {
 
 export async function GET(request: Request) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const actor = await getActor();
 
-    if (!user) {
+    if (!actor) {
       return NextResponse.json(
         { error: "Sesi login tidak ditemukan." },
         { status: 401 }
       );
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, status")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (
-      !profile ||
-      profile.status !== "active" ||
-      (profile.role !== "admin" && profile.role !== "super_admin")
-    ) {
+    if (!isAdmin(actor)) {
       return NextResponse.json(
         { error: "Hanya admin aktif yang dapat mencari lokasi." },
         { status: 403 }

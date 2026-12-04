@@ -17,8 +17,9 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getSignedProofUrl, uploadProofFile } from "@/lib/image-upload";
+import { unwrap } from "@/lib/action-result";
+import { saveMedsosReport } from "@/server/actions/member";
+import { getProofUrl, uploadProofFile } from "@/lib/image-upload";
 import {
   MEDSOS_PLATFORM_LABELS,
   MEDSOS_PLATFORMS,
@@ -132,12 +133,7 @@ export function MemberMedsosClient({
     setOpeningPreviewId(reportId);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const signedUrl = await getSignedProofUrl(
-        supabase,
-        "medsos-proofs",
-        proofPath
-      );
+      const signedUrl = getProofUrl("medsos-proofs", proofPath);
       if (!signedUrl) {
         setFeedback({
           type: "error",
@@ -187,59 +183,34 @@ export function MemberMedsosClient({
 
     setWajibLoading(true);
     try {
-      const supabase = createClient();
-      const uploaded = await uploadProofFile(supabase, {
+      const uploaded = await uploadProofFile({
         bucket: "medsos-proofs",
         userId,
         file: wajibFile,
         allowPdf: false,
       });
 
-      if (
+      const isResubmit =
         existingReport &&
         (existingReport.verification_status === "rejected" ||
-          existingReport.verification_status === "pending")
-      ) {
-        const { data, error } = await supabase
-          .from("medsos_reports")
-          .update({
-            proof_url: uploaded.path,
-            description: wajibNotes.trim() || null,
-            verification_status: "pending",
-            admin_notes: null,
-          })
-          .eq("id", existingReport.id)
-          .eq("user_id", userId)
-          .select("*")
-          .single();
+          existingReport.verification_status === "pending");
 
-        if (error) {
-          throw error;
-        }
+      const data = await unwrap(
+        saveMedsosReport({
+          report_type: "wajib",
+          id: isResubmit ? existingReport.id : null,
+          period_month: periodMonth,
+          target_id: target.id,
+          description: wajibNotes.trim(),
+          proof_path: uploaded.path,
+        })
+      );
 
+      if (isResubmit) {
         setReports((prev) =>
           prev.map((item) => (item.id === data.id ? data : item))
         );
       } else {
-        const { data, error } = await supabase
-          .from("medsos_reports")
-          .insert({
-            user_id: userId,
-            period_month: periodMonth,
-            report_type: "wajib",
-            target_id: target.id,
-            platform: target.platform,
-            proof_url: uploaded.path,
-            description: wajibNotes.trim() || null,
-            verification_status: "pending",
-          })
-          .select("*")
-          .single();
-
-        if (error) {
-          throw error;
-        }
-
         setReports((prev) => [data, ...prev]);
       }
 
@@ -315,11 +286,10 @@ export function MemberMedsosClient({
 
     setPribadiLoading(true);
     try {
-      const supabase = createClient();
       let proofPath: string | null = null;
 
       if (pribadiFile) {
-        const uploaded = await uploadProofFile(supabase, {
+        const uploaded = await uploadProofFile({
           bucket: "medsos-proofs",
           userId,
           file: pribadiFile,
@@ -328,27 +298,19 @@ export function MemberMedsosClient({
         proofPath = uploaded.path;
       }
 
+      const data = await unwrap(
+        saveMedsosReport({
+          report_type: "pribadi",
+          id: editingPribadiId,
+          period_month: periodMonth,
+          platform: pribadiPlatform,
+          post_url: cleanUrl,
+          description: pribadiDescription.trim(),
+          proof_path: proofPath,
+        })
+      );
+
       if (editingPribadiId) {
-        const existing = reports.find((r) => r.id === editingPribadiId);
-        const { data, error } = await supabase
-          .from("medsos_reports")
-          .update({
-            platform: pribadiPlatform,
-            post_url: cleanUrl,
-            description: pribadiDescription.trim(),
-            proof_url: proofPath ?? existing?.proof_url ?? null,
-            verification_status: "pending",
-            admin_notes: null,
-          })
-          .eq("id", editingPribadiId)
-          .eq("user_id", userId)
-          .select("*")
-          .single();
-
-        if (error) {
-          throw error;
-        }
-
         setReports((prev) =>
           prev.map((item) => (item.id === data.id ? data : item))
         );
@@ -357,25 +319,6 @@ export function MemberMedsosClient({
           text: "Laporan keaktifan pribadi berhasil diperbarui dan dikirim ulang untuk verifikasi.",
         });
       } else {
-        const { data, error } = await supabase
-          .from("medsos_reports")
-          .insert({
-            user_id: userId,
-            period_month: periodMonth,
-            report_type: "pribadi",
-            platform: pribadiPlatform,
-            post_url: cleanUrl,
-            proof_url: proofPath,
-            description: pribadiDescription.trim(),
-            verification_status: "pending",
-          })
-          .select("*")
-          .single();
-
-        if (error) {
-          throw error;
-        }
-
         setReports((prev) => [data, ...prev]);
         setFeedback({
           type: "success",

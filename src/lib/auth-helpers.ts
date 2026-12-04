@@ -35,15 +35,6 @@ export interface UmpAcademicData {
 
 export const umpAcademicData = umpData as UmpAcademicData;
 
-export const INTERNAL_EMAIL_DOMAIN = "genbiump.com";
-
-/**
- * Mengonversi NIM mahasiswa menjadi email internal deterministik untuk Supabase Auth.
- */
-export function nimToInternalEmail(nim: string): string {
-  return `${nim.trim().toLowerCase()}@${INTERNAL_EMAIL_DOMAIN}`;
-}
-
 /**
  * Memvalidasi format NIM mahasiswa UMP.
  */

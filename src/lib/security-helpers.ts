@@ -9,7 +9,6 @@ export class SafeAppError extends Error {
 }
 
 interface ErrorLike {
-  code?: unknown;
   message?: unknown;
 }
 
@@ -26,28 +25,12 @@ export function toSafeErrorMessage(
   }
 
   if (err && typeof err === "object") {
-    const { code, message } = err as ErrorLike;
-
-    if (code === "23505") {
-      return "Data yang Anda masukkan sudah tercatat sebelumnya.";
-    }
-    if (code === "23503") {
-      return "Data referensi terkait tidak ditemukan atau sudah dihapus.";
-    }
-    if (code === "23514") {
-      return "Nilai yang dimasukkan tidak memenuhi ketentuan validasi sistem.";
-    }
-    if (code === "42501") {
-      return "Anda tidak memiliki izin untuk melakukan tindakan ini.";
-    }
+    const { message } = err as ErrorLike;
 
     if (typeof message === "string") {
       const lower = message.toLowerCase();
       if (lower.includes("failed to fetch") || lower.includes("network")) {
         return "Gangguan koneksi internet. Silakan periksa jaringan Anda lalu coba lagi.";
-      }
-      if (lower.includes("row-level security")) {
-        return "Anda tidak memiliki hak akses untuk memproses data ini.";
       }
     }
   }
@@ -81,6 +64,10 @@ export function toSafeMediaPreviewUrl(
 ): string | null {
   const trimmed = rawUrl?.trim();
   if (!trimmed) return null;
+  // File unggahan disajikan dari situs sendiri
+  if (trimmed.startsWith("/api/files/") && !trimmed.includes("..")) {
+    return trimmed;
+  }
   if (trimmed.startsWith("blob:")) {
     return trimmed;
   }

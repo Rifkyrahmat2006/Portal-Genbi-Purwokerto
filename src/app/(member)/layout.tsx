@@ -1,7 +1,9 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { profiles } from "@/db/schema";
+import { requireMember } from "@/server/session";
 import {
   MemberNavShell,
   type MemberNavProfile,
@@ -34,32 +36,20 @@ async function MemberLayoutLoader({
   children: React.ReactNode;
 }) {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const actor = await requireMember();
+  const [profile] = await db().select().from(profiles).where(eq(profiles.id, actor.id)).limit(1);
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "id, nim, full_name, prodi_name, degree, division, avatar_url, role, status"
-    )
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  const navProfile: MemberNavProfile = profile;
+  const navProfile: MemberNavProfile = {
+    id: profile.id,
+    nim: profile.nim,
+    full_name: profile.full_name,
+    prodi_name: profile.prodi_name,
+    degree: profile.degree,
+    division: profile.division,
+    avatar_url: profile.avatar_url,
+    role: profile.role,
+    status: profile.status,
+  };
 
   return <MemberNavShell profile={navProfile}>{children}</MemberNavShell>;
 }

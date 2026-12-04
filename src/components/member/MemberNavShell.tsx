@@ -14,7 +14,7 @@ import {
   Trophy,
   User,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { logout } from "@/server/actions/auth";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
 import type { AccountStatus, UserRole } from "@/types/database";
 
@@ -61,8 +61,7 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await logout();
       window.location.replace("/login");
     } finally {
       setSigningOut(false);

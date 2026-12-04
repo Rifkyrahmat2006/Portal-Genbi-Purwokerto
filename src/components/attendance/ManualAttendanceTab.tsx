@@ -12,7 +12,6 @@ import {
   MapPin,
   Send,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { uploadCompressedProofImage } from "@/lib/image-upload";
 import {
   formatWibDateLabel,
@@ -124,11 +123,8 @@ export function ManualAttendanceTab({
 
     setSubmitting(true);
     try {
-      const supabase = createClient();
 
-      const { path, compressedSizeBytes } = await uploadCompressedProofImage(
-        supabase,
-        {
+      const { path, compressedSizeBytes } = await uploadCompressedProofImage({
           bucket: "attendance-proofs",
           userId,
           file: proofFile,

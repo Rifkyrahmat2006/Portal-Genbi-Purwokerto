@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, FileText } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { getMyScore } from "@/server/actions/member";
 import { getScorePredicate } from "@/lib/portal-helpers";
 import type { ScoringConfigSummary } from "@/components/dashboard/ScoreOverviewCard";
 import type { MemberScore } from "@/types/database";
@@ -42,68 +43,13 @@ export function HeroDashboardCard({
   }
 
   const refreshScore = useCallback(async () => {
-    const supabase = createClient();
-    const { data } = await supabase
-      .from("v_member_scores")
-      .select("*")
-      .eq("user_id", profile.id)
-      .maybeSingle();
-
-    if (data) {
-      setScore(data);
+    const result = await getMyScore().catch(() => null);
+    if (result?.ok && result.data) {
+      setScore(result.data);
     }
-  }, [profile.id]);
+  }, []);
 
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`hero-score-${profile.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "attendances",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "medsos_reports",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "achievements",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "poll_votes",
-          filter: `user_id=eq.${profile.id}`,
-        },
-        () => void refreshScore()
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [profile.id, refreshScore]);
+  useAutoRefresh(refreshScore);
 
   const totalScore = Number(score?.total_score ?? 0);
   const predicate = getScorePredicate(totalScore);

@@ -17,7 +17,13 @@ import {
   Unlock,
   Vote,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { unwrap } from "@/lib/action-result";
+import { createPoll,
+  deleteAnnouncement,
+  deletePoll,
+  saveAnnouncement,
+  setAnnouncementPinned,
+  setPollActive } from "@/server/actions/admin";
 import { umpAcademicData } from "@/lib/auth-helpers";
 import {
   formatWibDateTime,
@@ -33,7 +39,6 @@ type VoteMini = Pick<
 >;
 
 interface AdminInteractionsClientProps {
-  currentAdminId: string;
   nowIso: string;
   initialAnnouncements: Tables<"announcements">[];
   initialPolls: Tables<"polls">[];
@@ -42,7 +47,6 @@ interface AdminInteractionsClientProps {
 }
 
 export function AdminInteractionsClient({
-  currentAdminId,
   nowIso,
   initialAnnouncements,
   initialPolls,
@@ -156,7 +160,6 @@ export function AdminInteractionsClient({
 
     setAnnSaving(true);
     try {
-      const supabase = createClient();
       const payload = {
         title: annTitle.trim(),
         content: annContent.trim(),
@@ -169,15 +172,9 @@ export function AdminInteractionsClient({
           : null,
       };
 
-      if (editingAnnId) {
-        const { data, error } = await supabase
-          .from("announcements")
-          .update(payload)
-          .eq("id", editingAnnId)
-          .select("*")
-          .single();
+      const data = await unwrap(saveAnnouncement(editingAnnId, payload));
 
-        if (error) throw error;
+      if (editingAnnId) {
         setAnnouncements((prev) =>
           prev
             .map((a) => (a.id === data.id ? data : a))
@@ -188,13 +185,6 @@ export function AdminInteractionsClient({
           text: "Pengumuman berhasil diperbarui.",
         });
       } else {
-        const { data, error } = await supabase
-          .from("announcements")
-          .insert({ ...payload, created_by: currentAdminId })
-          .select("*")
-          .single();
-
-        if (error) throw error;
         setAnnouncements((prev) =>
           [data, ...prev].sort(
             (a, b) => Number(b.is_pinned) - Number(a.is_pinned)
@@ -222,15 +212,9 @@ export function AdminInteractionsClient({
     setBusyId(item.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("announcements")
-        .update({ is_pinned: !item.is_pinned })
-        .eq("id", item.id)
-        .select("*")
-        .single();
-
-      if (error) throw error;
+      const data = await unwrap(
+        setAnnouncementPinned(item.id, !item.is_pinned)
+      );
 
       setAnnouncements((prev) =>
         prev
@@ -255,13 +239,7 @@ export function AdminInteractionsClient({
     setBusyId(item.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("announcements")
-        .delete()
-        .eq("id", item.id);
-
-      if (error) throw error;
+      await unwrap(deleteAnnouncement(item.id));
       setAnnouncements((prev) => prev.filter((a) => a.id !== item.id));
       if (editingAnnId === item.id) resetAnnForm();
       setFeedback({ type: "success", text: "Pengumuman berhasil dihapus." });
@@ -310,46 +288,22 @@ export function AdminInteractionsClient({
 
     setPollSaving(true);
     try {
-      const supabase = createClient();
-      const { data: createdPoll, error: pollError } = await supabase
-        .from("polls")
-        .insert({
+      const { poll: createdPoll, options: insertedOptions } = await unwrap(
+        createPoll({
           title: pollTitle.trim(),
-          description: pollDescription.trim() || null,
+          description: pollDescription.trim(),
           target_type: pollTargetType,
           target_divisions: pollTargetType === "division" ? pollDivisions : [],
           is_anonymous: pollAnonymous,
-          is_active: true,
           closes_at: pollClosesAt
             ? fromJakartaDatetimeLocal(pollClosesAt)
             : null,
-          created_by: currentAdminId,
+          options: cleanedOptions,
         })
-        .select("*")
-        .single();
-
-      if (pollError || !createdPoll) {
-        throw pollError ?? new Error("poll_insert_failed");
-      }
-
-      const optionsPayload = cleanedOptions.map((text, index) => ({
-        poll_id: createdPoll.id,
-        option_text: text,
-        sort_order: index,
-      }));
-
-      const { data: insertedOptions, error: optError } = await supabase
-        .from("poll_options")
-        .insert(optionsPayload)
-        .select("*");
-
-      if (optError) {
-        await supabase.from("polls").delete().eq("id", createdPoll.id);
-        throw optError;
-      }
+      );
 
       setPolls((prev) => [createdPoll, ...prev]);
-      setOptions((prev) => [...prev, ...(insertedOptions ?? [])]);
+      setOptions((prev) => [...prev, ...insertedOptions]);
 
       setPollTitle("");
       setPollDescription("");
@@ -378,15 +332,7 @@ export function AdminInteractionsClient({
     setBusyId(poll.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("polls")
-        .update({ is_active: !poll.is_active })
-        .eq("id", poll.id)
-        .select("*")
-        .single();
-
-      if (error) throw error;
+      const data = await unwrap(setPollActive(poll.id, !poll.is_active));
 
       setPolls((prev) => prev.map((p) => (p.id === data.id ? data : p)));
       setFeedback({
@@ -410,9 +356,7 @@ export function AdminInteractionsClient({
     setBusyId(poll.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from("polls").delete().eq("id", poll.id);
-      if (error) throw error;
+      await unwrap(deletePoll(poll.id));
 
       setPolls((prev) => prev.filter((p) => p.id !== poll.id));
       setOptions((prev) => prev.filter((o) => o.poll_id !== poll.id));

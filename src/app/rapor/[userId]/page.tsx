@@ -3,7 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { and, eq, like } from "drizzle-orm";
+import { db } from "@/db";
+import { profiles } from "@/db/schema";
+import { isAdmin } from "@/server/guard";
+import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
+import { requireMember } from "@/server/session";
 import { isValidUuid } from "@/lib/security-helpers";
 import { PrintableRaporClient } from "@/components/rapor/PrintableRaporClient";
 
@@ -22,64 +27,25 @@ async function RaporContentLoader({
 }) {
   await connection();
   const { userId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const actor = await requireMember();
+  const isCallerAdmin = isAdmin(actor);
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: callerProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !callerProfile ||
-    callerProfile.status === "pending" ||
-    callerProfile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  const isCallerAdmin =
-    callerProfile.status === "active" &&
-    (callerProfile.role === "admin" || callerProfile.role === "super_admin");
-
-  if (user.id !== userId && !isCallerAdmin) {
+  if ((actor.id !== userId && !isCallerAdmin) || !isValidUuid(userId)) {
     redirect("/dashboard");
   }
 
-  if (!isValidUuid(userId)) {
-    redirect("/dashboard");
-  }
-
-  const [memberRes, scoreRes, configRes, ketuaRes] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
-    supabase
-      .from("v_member_scores")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle(),
-    supabase
-      .from("scoring_configs")
-      .select("*")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("full_name, nim")
-      .eq("status", "active")
-      .ilike("full_name", "%Nur Utami Maulida%")
-      .limit(1)
-      .maybeSingle(),
+  const [[member], scores, config, [ketua]] = await Promise.all([
+    db().select().from(profiles).where(eq(profiles.id, userId)).limit(1),
+    actor.status === "active" ? getMemberScores() : [],
+    getActiveScoringConfig(),
+    db()
+      .select({ nim: profiles.nim })
+      .from(profiles)
+      .where(and(eq(profiles.status, "active"), like(profiles.full_name, "%Nur Utami Maulida%")))
+      .limit(1),
   ]);
 
-  if (!memberRes.data) {
+  if (!member) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
@@ -109,15 +75,16 @@ async function RaporContentLoader({
   }).format(new Date());
 
   const backHref =
-    isCallerAdmin && user.id !== userId ? "/admin/rapor" : "/profil";
+    isCallerAdmin && actor.id !== userId ? "/admin/rapor" : "/profil";
 
   return (
     <PrintableRaporClient
-      member={memberRes.data}
-      score={scoreRes.data ?? null}
+      member={member}
+      score={scores.find((s) => s.user_id === userId) ?? null}
       scoringConfig={
-        configRes.data ?? {
+        config ?? {
           id: "default",
+          campus_id: null,
           period_name: "2026/2027",
           is_active: true,
           weight_attendance: 0.4,
@@ -131,7 +98,7 @@ async function RaporContentLoader({
       }
       ketua={{
         full_name: "Nur Utami Maulida",
-        nim: ketuaRes.data?.nim ?? null,
+        nim: ketua?.nim ?? null,
       }}
       printedDateLabel={printedDateLabel}
       backHref={backHref}

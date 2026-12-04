@@ -12,7 +12,7 @@ import {
   Save,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { saveEvent } from "@/server/actions/admin";
 import { umpAcademicData } from "@/lib/auth-helpers";
 import {
   EVENT_CATEGORIES,
@@ -45,14 +45,12 @@ const DEFAULT_UMP_LNG = 109.2725;
 
 interface EventFormModalProps {
   initialEvent: AdminEventRow | null;
-  currentUserId: string;
   onClose: () => void;
   onSaved: (saved: AdminEventRow, isEdit: boolean) => void;
 }
 
 export function EventFormModal({
   initialEvent,
-  currentUserId,
   onClose,
   onSaved,
 }: EventFormModalProps) {
@@ -262,41 +260,15 @@ export function EventFormModal({
 
     setSaving(true);
     try {
-      const supabase = createClient();
-
-      if (isEdit && initialEvent) {
-        const { data, error } = await supabase
-          .from("events")
-          .update(payload)
-          .eq("id", initialEvent.id)
-          .select("*")
-          .single();
-
-        if (error || !data) {
-          setErrorMsg(
-            "Gagal memperbarui kegiatan. Periksa kembali data yang diisi."
-          );
-          return;
-        }
-        onSaved(data, true);
-      } else {
-        const { data, error } = await supabase
-          .from("events")
-          .insert({
-            ...payload,
-            created_by: currentUserId,
-          })
-          .select("*")
-          .single();
-
-        if (error || !data) {
-          setErrorMsg(
-            "Gagal membuat kegiatan baru. Periksa kembali data yang diisi."
-          );
-          return;
-        }
-        onSaved(data, false);
+      const result = await saveEvent(
+        isEdit && initialEvent ? initialEvent.id : null,
+        payload
+      );
+      if (!result.ok) {
+        setErrorMsg(result.error);
+        return;
       }
+      onSaved(result.data, Boolean(isEdit && initialEvent));
     } catch {
       setErrorMsg("Terjadi gangguan koneksi saat menyimpan kegiatan.");
     } finally {

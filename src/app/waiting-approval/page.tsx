@@ -10,7 +10,7 @@ import {
   Loader2,
   UserCheck,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { getMyProfileSummary, logout } from "@/server/actions/auth";
 import type { Tables } from "@/types/database";
 import { AuthBrandHeader } from "@/components/auth/AuthBrandHeader";
 
@@ -34,24 +34,11 @@ export default function WaitingApprovalPage() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const loadProfileData = useCallback(async () => {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
+    const result = await getMyProfileSummary();
+    if (!result.ok) {
       return { unauthenticated: true as const, profile: null };
     }
-
-    const { data } = await supabase
-      .from("profiles")
-      .select(
-        "nim, full_name, faculty_name, prodi_name, degree, division, batch_year, status"
-      )
-      .eq("id", user.id)
-      .maybeSingle();
-
-    return { unauthenticated: false as const, profile: data };
+    return { unauthenticated: false as const, profile: result.data };
   }, []);
 
   useEffect(() => {
@@ -124,8 +111,7 @@ export default function WaitingApprovalPage() {
   async function handleSignOut() {
     setSigningOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await logout();
       window.location.replace("/login");
     } finally {
       setSigningOut(false);

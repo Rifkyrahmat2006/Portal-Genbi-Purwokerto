@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { asc, desc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { medsosReports, medsosTargets } from "@/db/schema";
+import { requireMember } from "@/server/session";
 import { getWibPeriodMonth } from "@/lib/portal-helpers";
 import { MemberMedsosClient } from "@/components/medsos/MemberMedsosClient";
 
@@ -12,52 +14,23 @@ export const metadata: Metadata = {
 
 async function MedsosContentLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
+  const actor = await requireMember();
   const defaultPeriodMonth = getWibPeriodMonth();
 
-  const [targetsRes, reportsRes] = await Promise.all([
-    supabase
-      .from("medsos_targets")
-      .select("*")
-      .eq("is_active", true)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("medsos_reports")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(200),
+  const [targetRows, reportRows] = await Promise.all([
+    actor.status === "active"
+      ? db().select().from(medsosTargets).where(eq(medsosTargets.is_active, true)).orderBy(asc(medsosTargets.created_at))
+      : [],
+    db().select().from(medsosReports).where(eq(medsosReports.user_id, actor.id)).orderBy(desc(medsosReports.created_at)).limit(200),
   ]);
 
   return (
     <MemberMedsosClient
-      userId={user.id}
-      isInactive={profile.status === "inactive"}
+      userId={actor.id}
+      isInactive={actor.status === "inactive"}
       defaultPeriodMonth={defaultPeriodMonth}
-      targets={targetsRes.data ?? []}
-      initialReports={reportsRes.data ?? []}
+      targets={targetRows}
+      initialReports={reportRows}
     />
   );
 }

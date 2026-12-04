@@ -10,7 +10,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { deleteEvent } from "@/server/actions/admin";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -25,12 +25,10 @@ import type { EventCategory } from "@/types/database";
 
 interface AdminEventsClientProps {
   initialEvents: AdminEventRow[];
-  currentUserId: string;
 }
 
 export function AdminEventsClient({
   initialEvents,
-  currentUserId,
 }: AdminEventsClientProps) {
   const [events, setEvents] = useState<AdminEventRow[]>(initialEvents);
   const [searchQuery, setSearchQuery] = useState("");
@@ -77,12 +75,8 @@ export function AdminEventsClient({
 
     setDeletingId(eventItem.id);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("events")
-        .delete()
-        .eq("id", eventItem.id);
-      if (!error) {
+      const result = await deleteEvent(eventItem.id);
+      if (result.ok) {
         setEvents((prev) => prev.filter((ev) => ev.id !== eventItem.id));
       }
     } finally {
@@ -267,7 +261,6 @@ export function AdminEventsClient({
       {formOpen && (
         <EventFormModal
           initialEvent={editingEvent}
-          currentUserId={currentUserId}
           onClose={() => {
             setFormOpen(false);
             setEditingEvent(null);

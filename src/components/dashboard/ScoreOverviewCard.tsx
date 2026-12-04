@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Award, TrendingUp } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { getMyScore } from "@/server/actions/member";
 import type { MemberScore } from "@/types/database";
 
 export interface ScoringConfigSummary {
@@ -62,68 +63,13 @@ export function ScoreOverviewCard({
   }
 
   const refreshScore = useCallback(async () => {
-    const supabase = createClient();
-    const { data } = await supabase
-      .from("v_member_scores")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (data) {
-      setScore(data);
+    const result = await getMyScore().catch(() => null);
+    if (result?.ok && result.data) {
+      setScore(result.data);
     }
-  }, [userId]);
+  }, []);
 
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`member-score-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "attendances",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "medsos_reports",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "achievements",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => void refreshScore()
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "poll_votes",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => void refreshScore()
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [refreshScore, userId]);
+  useAutoRefresh(refreshScore);
 
   const totalScore = Number(score?.total_score ?? 0);
   const predicate = getPredicate(totalScore);

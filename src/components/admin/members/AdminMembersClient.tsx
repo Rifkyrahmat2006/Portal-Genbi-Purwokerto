@@ -16,7 +16,8 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { unwrap } from "@/lib/action-result";
+import { setMemberStatus } from "@/server/actions/auth";
 import { umpAcademicData, validatePinOrPassword } from "@/lib/auth-helpers";
 import {
   ACCOUNT_STATUS_LABELS,
@@ -126,23 +127,7 @@ export function AdminMembersClient({
     setFeedback(null);
     setBusyMemberId(member.id);
     try {
-      const supabase = createClient();
-      const payload: Partial<Tables<"profiles">> = {
-        status: nextStatus,
-      };
-      if (nextStatus === "active") {
-        payload.approved_by = currentAdminId;
-        payload.approved_at = new Date().toISOString();
-      }
-
-      const { data, error } = await supabase
-        .from("profiles")
-        .update(payload)
-        .eq("id", member.id)
-        .select("*")
-        .single();
-
-      if (error) throw error;
+      const data = await unwrap(setMemberStatus(member.id, nextStatus));
 
       setMembers((prev) => prev.map((m) => (m.id === data.id ? data : m)));
       setFeedback({
@@ -814,7 +799,7 @@ export function AdminMembersClient({
             </div>
 
             <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-              PIN baru langsung di-hash oleh sistem autentikasi Supabase dan{" "}
+              PIN baru langsung di-hash oleh sistem autentikasi dan{" "}
               <span className="font-semibold text-slate-800">
                 tidak pernah disimpan sebagai teks biasa (plaintext)
               </span>

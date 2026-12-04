@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
+import { requireAdminPage } from "@/server/session";
 import { AdminRaporClient } from "@/components/admin/rapor/AdminRaporClient";
 
 export const metadata: Metadata = {
@@ -11,47 +11,13 @@ export const metadata: Metadata = {
 
 async function AdminRaporLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status !== "active" ||
-    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-  ) {
-    redirect("/dashboard");
-  }
-
-  const [scoresRes, configRes] = await Promise.all([
-    supabase
-      .from("v_member_scores")
-      .select("*")
-      .order("total_score", { ascending: false })
-      .order("full_name", { ascending: true }),
-    supabase
-      .from("scoring_configs")
-      .select("*")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  await requireAdminPage();
+  const [scores, config] = await Promise.all([getMemberScores(), getActiveScoringConfig()]);
 
   return (
     <AdminRaporClient
-      scores={scoresRes.data ?? []}
-      periodName={configRes.data?.period_name ?? "2026/2027"}
+      scores={scores}
+      periodName={config?.period_name ?? "2026/2027"}
     />
   );
 }

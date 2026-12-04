@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { asc, desc } from "drizzle-orm";
+import { db } from "@/db";
+import { announcements, pollOptions, pollVotes, polls } from "@/db/schema";
+import { requireAdminPage } from "@/server/session";
 import { AdminInteractionsClient } from "@/components/admin/interactions/AdminInteractionsClient";
 
 export const metadata: Metadata = {
@@ -11,58 +13,25 @@ export const metadata: Metadata = {
 
 async function AdminInteractionsLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status !== "active" ||
-    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-  ) {
-    redirect("/dashboard");
-  }
-
+  await requireAdminPage();
   const nowIso = new Date().toISOString();
 
-  const [announcementsRes, pollsRes, optionsRes, votesRes] = await Promise.all([
-    supabase
-      .from("announcements")
-      .select("*")
-      .order("is_pinned", { ascending: false })
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("polls")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("poll_options")
-      .select("*")
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("poll_votes")
-      .select("id, poll_id, option_id, user_id"),
+  const [announcementRows, pollRows, optionRows, voteRows] = await Promise.all([
+    db().select().from(announcements).orderBy(desc(announcements.is_pinned), desc(announcements.created_at)),
+    db().select().from(polls).orderBy(desc(polls.created_at)),
+    db().select().from(pollOptions).orderBy(asc(pollOptions.sort_order)),
+    db()
+      .select({ id: pollVotes.id, poll_id: pollVotes.poll_id, option_id: pollVotes.option_id, user_id: pollVotes.user_id })
+      .from(pollVotes),
   ]);
 
   return (
     <AdminInteractionsClient
-      currentAdminId={user.id}
       nowIso={nowIso}
-      initialAnnouncements={announcementsRes.data ?? []}
-      initialPolls={pollsRes.data ?? []}
-      initialOptions={optionsRes.data ?? []}
-      initialVotes={votesRes.data ?? []}
+      initialAnnouncements={announcementRows}
+      initialPolls={pollRows}
+      initialOptions={optionRows}
+      initialVotes={voteRows}
     />
   );
 }

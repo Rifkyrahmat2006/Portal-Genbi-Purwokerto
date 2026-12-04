@@ -1,7 +1,5 @@
 import imageCompression from "browser-image-compression";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { SafeAppError } from "@/lib/security-helpers";
-import type { Database } from "@/types/database";
 
 export type ProofBucket =
   | "avatars"
@@ -103,7 +101,6 @@ async function sendToSecureUploadApi(options: {
  * (validasi magic bytes, strip metadata EXIF via sharp, & nama UUID).
  */
 export async function uploadCompressedProofImage(
-  _supabase: SupabaseClient<Database>,
   options: {
     bucket: ProofBucket;
     userId: string;
@@ -132,7 +129,6 @@ export async function uploadCompressedProofImage(
  * melalui jalur upload server aman /api/upload ke path `{user_id}/{uuid}.{ext}`.
  */
 export async function uploadProofFile(
-  _supabase: SupabaseClient<Database>,
   options: {
     bucket: ProofBucket;
     userId: string;
@@ -169,7 +165,7 @@ export async function uploadProofFile(
     });
   }
 
-  const result = await uploadCompressedProofImage(_supabase, {
+  const result = await uploadCompressedProofImage({
     bucket: options.bucket,
     userId: options.userId,
     file: options.file,
@@ -182,25 +178,9 @@ export async function uploadProofFile(
   };
 }
 
-/**
- * Membuat signed URL sementara (1 jam) untuk bucket privat Supabase Storage.
- */
-export async function getSignedProofUrl(
-  supabase: SupabaseClient<Database>,
-  bucket: ProofBucket,
-  pathOrUrl: string
-): Promise<string | null> {
+/** URL file privat; server memeriksa login dan kepemilikan saat file diminta. */
+export function getProofUrl(bucket: ProofBucket, pathOrUrl: string): string | null {
   if (!pathOrUrl) return null;
-  if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
-    return pathOrUrl;
-  }
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(pathOrUrl, 3600);
-
-  if (error || !data?.signedUrl) {
-    return null;
-  }
-  return data.signedUrl;
+  if (/^https?:\/\//.test(pathOrUrl)) return pathOrUrl;
+  return `/api/files/${bucket}/${pathOrUrl}`;
 }

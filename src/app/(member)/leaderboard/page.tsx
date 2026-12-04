@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
+import { requireMember } from "@/server/session";
 import { MemberLeaderboardClient } from "@/components/leaderboard/MemberLeaderboardClient";
 
 export const metadata: Metadata = {
@@ -11,54 +11,18 @@ export const metadata: Metadata = {
 
 async function LeaderboardLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const actor = await requireMember();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, status, division")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  const [scoresRes, configRes] = await Promise.all([
-    supabase.rpc("get_leaderboard_scores"),
-    supabase
-      .from("scoring_configs")
-      .select("period_name")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
+  const [scores, config] = await Promise.all([
+    actor.status === "active" ? getMemberScores() : [],
+    getActiveScoringConfig(),
   ]);
-
-  let scores = scoresRes.data ?? [];
-  if (scoresRes.error) {
-    const { data: fallbackScores } = await supabase
-      .from("v_member_scores")
-      .select("*")
-      .order("total_score", { ascending: false })
-      .order("full_name", { ascending: true });
-    scores = fallbackScores ?? [];
-  }
 
   return (
     <MemberLeaderboardClient
-      currentUserId={user.id}
-      currentUserDivision={profile.division}
-      periodName={configRes.data?.period_name ?? "2026/2027"}
+      currentUserId={actor.id}
+      currentUserDivision={actor.division}
+      periodName={config?.period_name ?? "2026/2027"}
       scores={scores}
     />
   );

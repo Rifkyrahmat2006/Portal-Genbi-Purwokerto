@@ -8,8 +8,8 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getSignedProofUrl } from "@/lib/image-upload";
+import { getEventAttendanceData } from "@/server/actions/admin";
+import { getProofUrl } from "@/lib/image-upload";
 import { formatWibDateRange, formatWibDateTime } from "@/lib/event-helpers";
 import type { AdminEventRow } from "@/components/admin/events/EventFormModal";
 import type {
@@ -85,46 +85,23 @@ export function EventAttendanceModal({
       setLoading(true);
       setErrorMsg(null);
       try {
-        const supabase = createClient();
-
-        const [profilesRes, attendancesRes, specificTargetsRes] =
-          await Promise.all([
-            supabase
-              .from("profiles")
-              .select(
-                "id, nim, full_name, faculty_name, prodi_name, degree, division"
-              )
-              .eq("status", "active")
-              .order("full_name", { ascending: true }),
-            supabase
-              .from("attendances")
-              .select(
-                "user_id, status, method, verification_status, checked_in_at, distance_meters, notes, proof_url"
-              )
-              .eq("event_id", event.id),
-            event.target_type === "specific"
-              ? supabase
-                  .from("event_targets")
-                  .select("user_id")
-                  .eq("event_id", event.id)
-              : Promise.resolve({ data: [], error: null }),
-          ]);
+        const result = await getEventAttendanceData(event.id);
 
         if (cancelled) return;
 
-        if (profilesRes.error || attendancesRes.error) {
-          setErrorMsg("Gagal memuat data kehadiran kegiatan.");
+        if (!result.ok) {
+          setErrorMsg(result.error);
           return;
         }
 
         const attendanceMap = new Map(
-          (attendancesRes.data ?? []).map((att) => [att.user_id, att])
+          result.data.records.map((att) => [att.user_id, att])
         );
         const specificIds = new Set(
-          (specificTargetsRes.data ?? []).map((t) => t.user_id)
+          result.data.targets.map((t) => t.user_id)
         );
 
-        const targetMembers = (profilesRes.data ?? []).filter((member) => {
+        const targetMembers = result.data.members.filter((member) => {
           if (attendanceMap.has(member.id)) return true;
           if (event.target_type === "all") return true;
           if (event.target_type === "division") {
@@ -190,23 +167,15 @@ export function EventAttendanceModal({
     return records.filter((r) => r.status === filter);
   }, [filter, records]);
 
-  async function handleViewProof(userId: string, proofPath: string) {
+  function handleViewProof(userId: string, proofPath: string) {
     setOpeningProofId(userId);
-    try {
-      const supabase = createClient();
-      const signedUrl = await getSignedProofUrl(
-        supabase,
-        "attendance-proofs",
-        proofPath
-      );
-      if (signedUrl) {
-        window.open(signedUrl, "_blank", "noopener,noreferrer");
-      } else {
-        setErrorMsg("Tidak dapat membuka file bukti kehadiran.");
-      }
-    } finally {
-      setOpeningProofId(null);
+    const url = getProofUrl("attendance-proofs", proofPath);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      setErrorMsg("Tidak dapat membuka file bukti kehadiran.");
     }
+    setOpeningProofId(null);
   }
 
   function handleExportExcel() {

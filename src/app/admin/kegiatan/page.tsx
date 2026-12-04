@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { desc } from "drizzle-orm";
+import { db } from "@/db";
+import { events } from "@/db/schema";
+import { requireAdminPage } from "@/server/session";
 import { AdminEventsClient } from "@/components/admin/events/AdminEventsClient";
 
 export const metadata: Metadata = {
@@ -11,45 +13,12 @@ export const metadata: Metadata = {
 
 async function AdminEventsLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status === "pending" ||
-    myProfile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  if (
-    myProfile.status !== "active" ||
-    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-  ) {
-    redirect("/dashboard");
-  }
-
-  const { data: events } = await supabase
-    .from("events")
-    .select("*")
-    .order("start_time", { ascending: false });
+  await requireAdminPage();
+  const eventRows = await db().select().from(events).orderBy(desc(events.start_time));
 
   return (
     <AdminEventsClient
-      initialEvents={events ?? []}
-      currentUserId={user.id}
+      initialEvents={eventRows}
     />
   );
 }

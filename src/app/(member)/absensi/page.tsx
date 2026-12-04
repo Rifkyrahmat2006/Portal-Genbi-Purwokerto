@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { desc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { attendances, eventTargets, events } from "@/db/schema";
+import { requireMember } from "@/server/session";
 import { MemberAbsensiClient } from "@/components/attendance/MemberAbsensiClient";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
 import type { SelfieEligibleEvent } from "@/components/attendance/SelfieAttendanceTab";
@@ -13,55 +15,23 @@ export const metadata: Metadata = {
 
 async function AbsensiContentLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const actor = await requireMember();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, division, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
-
-  const [attendancesRes, eventsRes, specificTargetsRes] = await Promise.all([
-    supabase
-      .from("attendances")
-      .select(
-        "id, event_id, status, method, verification_status, checked_in_at, distance_meters, notes, admin_notes, proof_url, events(id, title, category, location, latitude, longitude, start_time, end_time)"
-      )
-      .eq("user_id", user.id)
-      .order("checked_in_at", { ascending: false }),
-    supabase
-      .from("events")
-      .select(
-        "id, title, category, location, latitude, longitude, radius_meters, start_time, end_time, target_type, target_divisions"
-      )
-      .order("start_time", { ascending: false })
-      .limit(50),
-    supabase.from("event_targets").select("event_id").eq("user_id", user.id),
+  const [attendanceRows, eventRows, specificTargets] = await Promise.all([
+    db()
+      .select({ attendance: attendances, event: events })
+      .from(attendances)
+      .leftJoin(events, eq(events.id, attendances.event_id))
+      .where(eq(attendances.user_id, actor.id))
+      .orderBy(desc(attendances.checked_in_at)),
+    actor.status === "active"
+      ? db().select().from(events).orderBy(desc(events.start_time)).limit(50)
+      : [],
+    db().select().from(eventTargets).where(eq(eventTargets.user_id, actor.id)),
   ]);
 
-  const initialHistory: AttendanceHistoryItem[] = (
-    attendancesRes.data ?? []
-  ).map((row) => {
-    const joinedEvent = Array.isArray(row.events)
-      ? row.events[0] ?? null
-      : row.events;
-
-    return {
+  const initialHistory: AttendanceHistoryItem[] = attendanceRows.map(
+    ({ attendance: row, event }) => ({
       id: row.id,
       event_id: row.event_id,
       status: row.status,
@@ -72,19 +42,28 @@ async function AbsensiContentLoader() {
       notes: row.notes,
       admin_notes: row.admin_notes,
       proof_url: row.proof_url,
-      event: joinedEvent,
-    };
-  });
-
-  const specificIds = new Set(
-    (specificTargetsRes.data ?? []).map((item) => item.event_id)
+      event: event && {
+        id: event.id,
+        title: event.title,
+        category: event.category,
+        location: event.location,
+        latitude: event.latitude,
+        longitude: event.longitude,
+        start_time: event.start_time,
+        end_time: event.end_time,
+      },
+    })
   );
 
-  const eligibleEvents: SelfieEligibleEvent[] = (eventsRes.data ?? [])
+  const specificIds = new Set(
+    specificTargets.map((item) => item.event_id)
+  );
+
+  const eligibleEvents: SelfieEligibleEvent[] = eventRows
     .filter((ev) => {
       if (ev.target_type === "all") return true;
       if (ev.target_type === "division") {
-        return (ev.target_divisions ?? []).includes(profile.division);
+        return (ev.target_divisions ?? []).includes(actor.division);
       }
       if (ev.target_type === "specific") {
         return specificIds.has(ev.id);
@@ -107,7 +86,7 @@ async function AbsensiContentLoader() {
 
   return (
     <MemberAbsensiClient
-      userId={user.id}
+      userId={actor.id}
       serverNowIso={serverNowIso}
       initialHistory={initialHistory}
       eligibleEvents={eligibleEvents}

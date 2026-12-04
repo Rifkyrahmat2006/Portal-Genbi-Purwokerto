@@ -16,7 +16,11 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { unwrap } from "@/lib/action-result";
+import { deleteMedsosTarget,
+  saveMedsosTarget,
+  saveScoringConfig,
+  setMedsosTargetActive } from "@/server/actions/admin";
 import {
   MEDSOS_PLATFORM_LABELS,
   MEDSOS_PLATFORMS,
@@ -118,10 +122,8 @@ export function AdminSettingsClient({
 
     setSavingConfig(true);
     try {
-      const supabase = createClient();
       const payload = {
         period_name: periodName.trim(),
-        is_active: true,
         weight_attendance: Number((bpAtt / 100).toFixed(2)),
         weight_medsos: Number((bpMed / 100).toFixed(2)),
         weight_achievement: Number((bpAch / 100).toFixed(2)),
@@ -129,26 +131,8 @@ export function AdminSettingsClient({
         target_medsos_reports: parsedTarget,
       };
 
-      if (configId) {
-        const { data, error } = await supabase
-          .from("scoring_configs")
-          .update(payload)
-          .eq("id", configId)
-          .select("*")
-          .single();
-
-        if (error) throw error;
-        setConfigId(data.id);
-      } else {
-        const { data, error } = await supabase
-          .from("scoring_configs")
-          .insert(payload)
-          .select("*")
-          .single();
-
-        if (error) throw error;
-        setConfigId(data.id);
-      }
+      const saved = await unwrap(saveScoringConfig(configId, payload));
+      setConfigId(saved.id);
 
       setFeedback({
         type: "success",
@@ -202,7 +186,6 @@ export function AdminSettingsClient({
 
     setSavingTarget(true);
     try {
-      const supabase = createClient();
       const payload = {
         platform: tPlatform,
         account_name: tName.trim(),
@@ -212,15 +195,9 @@ export function AdminSettingsClient({
         is_active: tActive,
       };
 
-      if (editingTargetId) {
-        const { data, error } = await supabase
-          .from("medsos_targets")
-          .update(payload)
-          .eq("id", editingTargetId)
-          .select("*")
-          .single();
+      const data = await unwrap(saveMedsosTarget(editingTargetId, payload));
 
-        if (error) throw error;
+      if (editingTargetId) {
         setTargets((prev) =>
           prev.map((t) => (t.id === data.id ? data : t))
         );
@@ -229,13 +206,6 @@ export function AdminSettingsClient({
           text: `Target akun ${data.account_name} berhasil diperbarui.`,
         });
       } else {
-        const { data, error } = await supabase
-          .from("medsos_targets")
-          .insert(payload)
-          .select("*")
-          .single();
-
-        if (error) throw error;
         setTargets((prev) => [...prev, data]);
         setFeedback({
           type: "success",
@@ -259,15 +229,10 @@ export function AdminSettingsClient({
     setBusyTargetId(item.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("medsos_targets")
-        .update({ is_active: !item.is_active })
-        .eq("id", item.id)
-        .select("*")
-        .single();
+      const data = await unwrap(
+        setMedsosTargetActive(item.id, !item.is_active)
+      );
 
-      if (error) throw error;
       setTargets((prev) => prev.map((t) => (t.id === data.id ? data : t)));
       router.refresh();
     } catch (err) {
@@ -284,13 +249,8 @@ export function AdminSettingsClient({
     setBusyTargetId(item.id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("medsos_targets")
-        .delete()
-        .eq("id", item.id);
+      await unwrap(deleteMedsosTarget(item.id));
 
-      if (error) throw error;
       setTargets((prev) => prev.filter((t) => t.id !== item.id));
       if (editingTargetId === item.id) resetTargetForm();
       setFeedback({

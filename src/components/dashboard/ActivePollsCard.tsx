@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ClipboardCheck, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { castVote, listPollVotes } from "@/server/actions/member";
 import type { Tables } from "@/types/database";
 
 export interface PollOptionItem {
@@ -65,88 +66,31 @@ export function ActivePollsCard({
     setVotes(initialVotes);
   }
 
-  useEffect(() => {
+  const refreshVotes = useCallback(async () => {
     if (polls.length === 0) return;
+    const result = await listPollVotes(polls.map((p) => p.id)).catch(() => null);
+    if (result?.ok) setVotes(result.data);
+  }, [polls]);
 
-    const pollIds = new Set(polls.map((p) => p.id));
-    const supabase = createClient();
-
-    const channel = supabase
-      .channel(`active-polls-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "poll_votes",
-        },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const newVote = payload.new as PollVoteItem;
-            if (!pollIds.has(newVote.poll_id)) return;
-            setVotes((prev) => {
-              if (
-                prev.some(
-                  (v) =>
-                    v.id === newVote.id ||
-                    (v.poll_id === newVote.poll_id &&
-                      v.user_id === newVote.user_id)
-                )
-              ) {
-                return prev;
-              }
-              return [...prev, newVote];
-            });
-          } else if (payload.eventType === "DELETE") {
-            const oldVote = payload.old as Partial<PollVoteItem>;
-            if (oldVote.id) {
-              setVotes((prev) => prev.filter((v) => v.id !== oldVote.id));
-            }
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [polls, userId]);
+  useAutoRefresh(refreshVotes);
 
   async function handleVote(pollId: string, optionId: string) {
     setVoteError(null);
     setSubmittingPollId(pollId);
 
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("poll_votes")
-        .insert({
-          poll_id: pollId,
-          option_id: optionId,
-          user_id: userId,
-        })
-        .select("id, poll_id, option_id, user_id")
-        .single();
-
-      if (error) {
-        if (error.code === "23505") {
-          setVoteError("Anda sudah memberikan suara pada polling ini.");
-        } else {
-          setVoteError(
-            "Gagal menyimpan suara. Silakan muat ulang halaman dan coba lagi."
-          );
-        }
+      const result = await castVote(pollId, optionId);
+      if (!result.ok) {
+        setVoteError(result.error);
         return;
       }
 
-      if (data) {
-        setVotes((prev) => {
-          if (prev.some((v) => v.poll_id === pollId && v.user_id === userId)) {
-            return prev;
-          }
-          return [...prev, data];
-        });
-      }
+      setVotes((prev) => {
+        if (prev.some((v) => v.poll_id === pollId && v.user_id === userId)) {
+          return prev;
+        }
+        return [...prev, result.data];
+      });
       router.refresh();
     } catch {
       setVoteError("Terjadi gangguan jaringan saat mengirim suara.");

@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2, LogIn, AlertCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { login } from "@/server/actions/auth";
 import {
-  nimToInternalEmail,
   validateNim,
   validatePinOrPassword,
 } from "@/lib/auth-helpers";
@@ -36,32 +35,19 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: nimToInternalEmail(nim),
-        password: pin,
-      });
+      const result = await login({ nim: nim.trim(), pin });
 
-      if (error || !data.user) {
-        setErrorMessage("NIM atau PIN yang Anda masukkan salah.");
+      if (!result.ok) {
+        setErrorMessage(result.error);
         return;
       }
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("status, role")
-        .eq("id", data.user.id)
-        .maybeSingle();
-
-      if (
-        !profile ||
-        profile.status === "pending" ||
-        profile.status === "rejected"
-      ) {
-        window.location.replace("/waiting-approval");
-      } else {
-        window.location.replace("/dashboard");
-      }
+      const { status } = result.data;
+      window.location.replace(
+        status === "pending" || status === "rejected"
+          ? "/waiting-approval"
+          : "/dashboard"
+      );
     } catch {
       setErrorMessage(
         "Terjadi gangguan koneksi saat masuk. Silakan coba beberapa saat lagi."

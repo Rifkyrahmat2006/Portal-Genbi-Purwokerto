@@ -18,8 +18,9 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getSignedProofUrl, type ProofBucket } from "@/lib/image-upload";
+import { unwrap } from "@/lib/action-result";
+import { verifyRecord } from "@/server/actions/admin";
+import { getProofUrl, type ProofBucket } from "@/lib/image-upload";
 import { formatWibDateTime } from "@/lib/event-helpers";
 import {
   ACHIEVEMENT_LEVEL_LABELS,
@@ -49,7 +50,6 @@ type ValidationTab = "absensi" | "medsos" | "prestasi" | "kesibukan";
 type FilterStatus = "pending" | "approved" | "rejected" | "all";
 
 interface AdminValidationClientProps {
-  currentAdminId: string;
   profiles: ProfileMini[];
   events: EventMini[];
   medsosTargets: TargetMini[];
@@ -60,7 +60,6 @@ interface AdminValidationClientProps {
 }
 
 export function AdminValidationClient({
-  currentAdminId,
   profiles,
   events,
   medsosTargets,
@@ -226,8 +225,7 @@ export function AdminValidationClient({
     setOpeningId(id);
     setFeedback(null);
     try {
-      const supabase = createClient();
-      const signedUrl = await getSignedProofUrl(supabase, bucket, path);
+      const signedUrl = getProofUrl(bucket, path);
       if (!signedUrl) {
         setFeedback({
           type: "error",
@@ -254,22 +252,9 @@ export function AdminValidationClient({
     setFeedback(null);
     setBusyId(id);
     try {
-      const supabase = createClient();
-      const verifiedAt = new Date().toISOString();
-
-      const updatePayload = {
-        verification_status: nextStatus,
-        verified_by: currentAdminId,
-        verified_at: verifiedAt,
-        admin_notes: notes,
-      };
-
-      const { error } = await supabase
-        .from(table)
-        .update(updatePayload)
-        .eq("id", id);
-
-      if (error) throw error;
+      const updatePayload = await unwrap(
+        verifyRecord({ table, id, status: nextStatus, notes })
+      );
 
       if (table === "attendances") {
         setAttendances((prev) =>

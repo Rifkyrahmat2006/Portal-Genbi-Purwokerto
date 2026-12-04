@@ -1,8 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
+import { db } from "@/db";
+import { announcements, attendances, eventTargets, events, medsosReports, medsosTargets, pollOptions, polls, profiles } from "@/db/schema";
+import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
+import { listPollVotes } from "@/server/services/member";
+import { requireMember } from "@/server/session";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
 import { HeroDashboardCard } from "@/components/dashboard/HeroDashboardCard";
 import type { ScoringConfigSummary } from "@/components/dashboard/ScoreOverviewCard";
@@ -95,30 +99,9 @@ function DashboardSkeleton() {
 
 async function DashboardContent() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "id, nim, full_name, faculty_name, prodi_name, degree, division, batch_year, status"
-    )
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !profile ||
-    profile.status === "pending" ||
-    profile.status === "rejected"
-  ) {
-    redirect("/waiting-approval");
-  }
+  const actor = await requireMember();
+  const [profile] = await db().select().from(profiles).where(eq(profiles.id, actor.id)).limit(1);
+  const isActive = actor.status === "active";
 
   const {
     nowIso,
@@ -127,94 +110,77 @@ async function DashboardContent() {
     startOfTodayWib,
     endOfTodayWib,
   } = getJakartaDateContext();
+  const todayStartMs = Date.parse(startOfTodayWib);
+  const todayEndMs = Date.parse(endOfTodayWib);
 
+  // Data bersama (kegiatan, pengumuman, polling) hanya untuk akun aktif
   const [
-    allScoresRes,
-    configRes,
-    eventsRes,
-    specificTargetsRes,
-    attendancesRes,
-    medsosTargetsRes,
-    medsosReportsRes,
-    announcementsRes,
-    pollsRes,
+    allScores,
+    activeConfig,
+    eventRows,
+    specificTargets,
+    attendanceRows,
+    targetRows,
+    reportRows,
+    announcementRows,
+    pollRows,
   ] = await Promise.all([
-    supabase.rpc("get_leaderboard_scores"),
-    supabase
-      .from("scoring_configs")
-      .select(
-        "period_name, weight_attendance, weight_medsos, weight_achievement, weight_participation, target_medsos_reports"
-      )
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("events")
-      .select(
-        "id, title, category, location, start_time, end_time, target_type, target_divisions, is_mandatory"
-      )
-      .gte("end_time", startOfTodayWib)
-      .order("start_time", { ascending: true })
-      .limit(20),
-    supabase.from("event_targets").select("event_id").eq("user_id", user.id),
-    supabase
-      .from("attendances")
-      .select("event_id, status, verification_status")
-      .eq("user_id", user.id),
-    supabase
-      .from("medsos_targets")
-      .select("id, account_name")
-      .eq("is_active", true),
-    supabase
-      .from("medsos_reports")
-      .select("id, target_id, verification_status")
-      .eq("user_id", user.id)
-      .eq("period_month", periodMonth)
-      .eq("report_type", "wajib"),
-    supabase
-      .from("announcements")
-      .select(
-        "id, title, content, target_type, target_divisions, is_pinned, attachment_url, created_at"
-      )
-      .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
-      .order("is_pinned", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(15),
-    supabase
-      .from("polls")
-      .select(
-        "id, title, description, is_anonymous, closes_at, target_type, target_divisions"
-      )
-      .eq("is_active", true)
-      .or(`closes_at.is.null,closes_at.gt.${nowIso}`)
-      .order("created_at", { ascending: false })
-      .limit(10),
+    isActive ? getMemberScores() : [],
+    getActiveScoringConfig(),
+    isActive
+      ? db()
+          .select()
+          .from(events)
+          .where(gte(events.end_time, startOfTodayWib))
+          .orderBy(asc(events.start_time))
+          .limit(20)
+      : [],
+    db().select().from(eventTargets).where(eq(eventTargets.user_id, actor.id)),
+    db().select().from(attendances).where(eq(attendances.user_id, actor.id)),
+    isActive ? db().select().from(medsosTargets).where(eq(medsosTargets.is_active, true)) : [],
+    db()
+      .select()
+      .from(medsosReports)
+      .where(
+        and(
+          eq(medsosReports.user_id, actor.id),
+          eq(medsosReports.period_month, periodMonth),
+          eq(medsosReports.report_type, "wajib")
+        )
+      ),
+    isActive
+      ? db()
+          .select()
+          .from(announcements)
+          .where(or(isNull(announcements.expires_at), gt(announcements.expires_at, nowIso)))
+          .orderBy(desc(announcements.is_pinned), desc(announcements.created_at))
+          .limit(15)
+      : [],
+    isActive
+      ? db()
+          .select()
+          .from(polls)
+          .where(and(eq(polls.is_active, true), or(isNull(polls.closes_at), gt(polls.closes_at, nowIso))))
+          .orderBy(desc(polls.created_at))
+          .limit(10)
+      : [],
   ]);
 
-  let allScores = allScoresRes.data ?? [];
-  if (allScoresRes.error) {
-    const { data: fallbackScores } = await supabase
-      .from("v_member_scores")
-      .select("*")
-      .order("total_score", { ascending: false })
-      .order("full_name", { ascending: true });
-    allScores = fallbackScores ?? [];
-  }
-  const rankIndex = allScores.findIndex((s) => s.user_id === user.id);
+  const rankIndex = allScores.findIndex((s) => s.user_id === actor.id);
   const myScore = rankIndex >= 0 ? allScores[rankIndex] : null;
   const rankPosition = rankIndex >= 0 ? rankIndex + 1 : null;
 
   const scoringConfig: ScoringConfigSummary =
-    configRes.data ?? DEFAULT_SCORING_CONFIG;
+    activeConfig ?? DEFAULT_SCORING_CONFIG;
 
   const specificEventIds = new Set(
-    (specificTargetsRes.data ?? []).map((item) => item.event_id)
+    specificTargets.map((item) => item.event_id)
   );
   const attendanceByEventId = new Map(
-    (attendancesRes.data ?? []).map((att) => [att.event_id, att])
+    attendanceRows.map((att) => [att.event_id, att])
   );
 
-  const targetedEvents = (eventsRes.data ?? []).filter((ev) => {
+  const targetedEvents = eventRows.filter((ev) => {
     if (ev.target_type === "specific") {
       return specificEventIds.has(ev.id);
     }
@@ -229,7 +195,8 @@ async function DashboardContent() {
   const todayUnattendedEvents: TodayUnattendedEvent[] = targetedEvents
     .filter((ev) => {
       const overlapsToday =
-        ev.start_time <= endOfTodayWib && ev.end_time >= startOfTodayWib;
+        Date.parse(ev.start_time) <= todayEndMs &&
+        Date.parse(ev.end_time) >= todayStartMs;
       return overlapsToday && !attendanceByEventId.has(ev.id);
     })
     .map((ev) => ({
@@ -264,9 +231,9 @@ async function DashboardContent() {
     });
 
   // Status laporan medsos wajib bulan berjalan
-  const activeTargets = medsosTargetsRes.data ?? [];
+  const activeTargets = targetRows;
   const activeTargetIds = new Set(activeTargets.map((t) => t.id));
-  const reportsThisMonth = medsosReportsRes.data ?? [];
+  const reportsThisMonth = reportRows;
   const completedTargetIds = new Set(
     reportsThisMonth
       .filter(
@@ -293,14 +260,14 @@ async function DashboardContent() {
   };
 
   // Pengumuman sesuai divisi anggota
-  const visibleAnnouncements = (announcementsRes.data ?? [])
+  const visibleAnnouncements = announcementRows
     .filter((ann) =>
       matchesAudience(ann.target_type, ann.target_divisions, profile.division)
     )
     .slice(0, 6);
 
   // Polling aktif + opsi + suara
-  const visiblePolls = (pollsRes.data ?? []).filter((poll) =>
+  const visiblePolls = pollRows.filter((poll) =>
     matchesAudience(poll.target_type, poll.target_divisions, profile.division)
   );
 
@@ -314,20 +281,15 @@ async function DashboardContent() {
 
   if (visiblePolls.length > 0) {
     const visiblePollIds = visiblePolls.map((p) => p.id);
-    const [optionsRes, votesRes] = await Promise.all([
-      supabase
-        .from("poll_options")
-        .select("id, poll_id, option_text, sort_order")
-        .in("poll_id", visiblePollIds)
-        .order("sort_order", { ascending: true }),
-      supabase
-        .from("poll_votes")
-        .select("id, poll_id, option_id, user_id")
-        .in("poll_id", visiblePollIds),
+    const [optionsList, votes] = await Promise.all([
+      db()
+        .select()
+        .from(pollOptions)
+        .where(inArray(pollOptions.poll_id, visiblePollIds))
+        .orderBy(asc(pollOptions.sort_order)),
+      listPollVotes(actor, visiblePollIds),
     ]);
-
-    const optionsList = optionsRes.data ?? [];
-    initialVotes = votesRes.data ?? [];
+    initialVotes = votes;
 
     activePollsData = visiblePolls.map((poll) => ({
       ...poll,
@@ -368,8 +330,8 @@ async function DashboardContent() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <AnnouncementsCard announcements={visibleAnnouncements} />
         <ActivePollsCard
-          key={user.id}
-          userId={user.id}
+          key={actor.id}
+          userId={actor.id}
           polls={activePollsData}
           initialVotes={initialVotes}
         />

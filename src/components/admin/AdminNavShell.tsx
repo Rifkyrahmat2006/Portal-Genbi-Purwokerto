@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { logout } from "@/server/actions/auth";
 import type { UserRole } from "@/types/database";
 
 export interface AdminNavProfile {
@@ -52,8 +52,7 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await logout();
       window.location.replace("/login");
     } finally {
       setSigningOut(false);

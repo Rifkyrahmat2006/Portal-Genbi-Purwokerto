@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { desc, eq, or } from "drizzle-orm";
+import { db } from "@/db";
+import { achievements, attendances, busynessRecords, events, medsosReports, medsosTargets, profiles } from "@/db/schema";
+import { requireAdminPage } from "@/server/session";
 import { AdminValidationClient } from "@/components/admin/validation/AdminValidationClient";
 
 export const metadata: Metadata = {
@@ -11,76 +13,35 @@ export const metadata: Metadata = {
 
 async function AdminValidationLoader() {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  await requireAdminPage();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: myProfile } = await supabase
-    .from("profiles")
-    .select("id, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (
-    !myProfile ||
-    myProfile.status !== "active" ||
-    (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-  ) {
-    redirect("/dashboard");
-  }
-
-  const [
-    profilesRes,
-    eventsRes,
-    medsosTargetsRes,
-    attendancesRes,
-    medsosReportsRes,
-    achievementsRes,
-    busynessRes,
-  ] = await Promise.all([
-    supabase.from("profiles").select("id, nim, full_name, division"),
-    supabase.from("events").select("id, title, location, start_time"),
-    supabase
-      .from("medsos_targets")
-      .select("id, account_name, account_handle, platform"),
-    supabase
-      .from("attendances")
-      .select("*")
-      .or("method.eq.manual,verification_status.eq.pending")
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("medsos_reports")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("achievements")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("busyness_records")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200),
-  ]);
+  const [profileRows, eventRows, targetRows, attendanceRows, reportRows, achievementRows, busynessRows] =
+    await Promise.all([
+      db().select({ id: profiles.id, nim: profiles.nim, full_name: profiles.full_name, division: profiles.division }).from(profiles),
+      db().select({ id: events.id, title: events.title, location: events.location, start_time: events.start_time }).from(events),
+      db()
+        .select({ id: medsosTargets.id, account_name: medsosTargets.account_name, account_handle: medsosTargets.account_handle, platform: medsosTargets.platform })
+        .from(medsosTargets),
+      db()
+        .select()
+        .from(attendances)
+        .where(or(eq(attendances.method, "manual"), eq(attendances.verification_status, "pending")))
+        .orderBy(desc(attendances.created_at))
+        .limit(200),
+      db().select().from(medsosReports).orderBy(desc(medsosReports.created_at)).limit(200),
+      db().select().from(achievements).orderBy(desc(achievements.created_at)).limit(200),
+      db().select().from(busynessRecords).orderBy(desc(busynessRecords.created_at)).limit(200),
+    ]);
 
   return (
     <AdminValidationClient
-      currentAdminId={user.id}
-      profiles={profilesRes.data ?? []}
-      events={eventsRes.data ?? []}
-      medsosTargets={medsosTargetsRes.data ?? []}
-      initialAttendances={attendancesRes.data ?? []}
-      initialMedsosReports={medsosReportsRes.data ?? []}
-      initialAchievements={achievementsRes.data ?? []}
-      initialBusyness={busynessRes.data ?? []}
+      profiles={profileRows}
+      events={eventRows}
+      medsosTargets={targetRows}
+      initialAttendances={attendanceRows}
+      initialMedsosReports={reportRows}
+      initialAchievements={achievementRows}
+      initialBusyness={busynessRows}
     />
   );
 }

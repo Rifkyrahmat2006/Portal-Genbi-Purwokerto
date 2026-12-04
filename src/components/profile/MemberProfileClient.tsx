@@ -15,9 +15,10 @@ import {
   Save,
   User,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { unwrap } from "@/lib/action-result";
+import { changePin } from "@/server/actions/auth";
+import { setAvatar, updateContact } from "@/server/actions/member";
 import {
-  nimToInternalEmail,
   normalizeWhatsapp,
   validatePinOrPassword,
 } from "@/lib/auth-helpers";
@@ -76,26 +77,14 @@ export function MemberProfileClient({
     setFeedback(null);
     setUploadingAvatar(true);
     try {
-      const supabase = createClient();
-      const uploaded = await uploadProofFile(supabase, {
+      const uploaded = await uploadProofFile({
         bucket: "avatars",
         userId: profile.id,
         file,
         allowPdf: false,
       });
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("avatars").getPublicUrl(uploaded.path);
-
-      const { data, error } = await supabase
-        .from("profiles")
-        .update({ avatar_url: publicUrl })
-        .eq("id", profile.id)
-        .select("*")
-        .single();
-
-      if (error) throw error;
+      const data = await unwrap(setAvatar(uploaded.path));
 
       setProfile(data);
       setFeedback({
@@ -140,18 +129,13 @@ export function MemberProfileClient({
 
     setSavingProfile(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("profiles")
-        .update({
+      const data = await unwrap(
+        updateContact({
           whatsapp: waResult.value,
-          personal_email: trimmedEmail || null,
+          personal_email: trimmedEmail,
         })
-        .eq("id", profile.id)
-        .select("*")
-        .single();
+      );
 
-      if (error) throw error;
       setProfile(data);
       setWhatsapp(data.whatsapp ?? "");
       setPersonalEmail(data.personal_email ?? "");
@@ -217,29 +201,7 @@ export function MemberProfileClient({
 
     setSavingPin(true);
     try {
-      const supabase = createClient();
-      const internalEmail = nimToInternalEmail(profile.nim);
-
-      const { error: verifyError } = await supabase.auth.signInWithPassword({
-        email: internalEmail,
-        password: currentPin,
-      });
-
-      if (verifyError) {
-        setFeedback({
-          type: "error",
-          text: "PIN / Password saat ini tidak sesuai.",
-        });
-        return;
-      }
-
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPin,
-      });
-
-      if (updateError) {
-        throw updateError;
-      }
+      await unwrap(changePin({ currentPin, newPin }));
 
       setCurrentPin("");
       setNewPin("");

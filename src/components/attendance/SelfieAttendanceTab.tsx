@@ -16,7 +16,6 @@ import {
   Send,
   SwitchCamera,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { uploadCompressedProofImage } from "@/lib/image-upload";
 import { formatWibDateRange, formatWibDateTime } from "@/lib/event-helpers";
 import {
@@ -489,8 +488,7 @@ export function SelfieAttendanceTab({
     setSubmitSuccess(null);
 
     try {
-      const supabase = createClient();
-      const { path } = await uploadCompressedProofImage(supabase, {
+      const { path } = await uploadCompressedProofImage({
         bucket: "attendance-proofs",
         userId,
         file: capturedFile,

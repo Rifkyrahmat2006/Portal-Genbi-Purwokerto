@@ -10,9 +10,8 @@ import {
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { register } from "@/server/actions/auth";
 import {
-  nimToInternalEmail,
   normalizeWhatsapp,
   umpAcademicData,
   validateNim,
@@ -118,89 +117,19 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const internalEmail = nimToInternalEmail(nim);
-
-      const { data: authData, error: signUpError } = await supabase.auth.signUp({
-        email: internalEmail,
-        password: pin,
-        options: {
-          data: {
-            nim: nim.trim(),
-            full_name: cleanedName,
-          },
-        },
-      });
-
-      if (signUpError) {
-        const lowerMsg = signUpError.message.toLowerCase();
-        if (lowerMsg.includes("already registered")) {
-          setErrorMessage(
-            "NIM ini sudah terdaftar. Silakan masuk melalui halaman Login."
-          );
-        } else if (
-          lowerMsg.includes("not authorized") ||
-          lowerMsg.includes("rate limit")
-        ) {
-          setErrorMessage(
-            "Pendaftaran gagal karena Supabase masih mencoba mengirim email verifikasi. Pastikan opsi 'Confirm email' dimatikan di Supabase Dashboard → Authentication → Providers → Email."
-          );
-        } else if (lowerMsg.includes("email") && lowerMsg.includes("invalid")) {
-          setErrorMessage(
-            "NIM tidak dapat diproses oleh autentikasi Supabase. Pastikan NIM hanya terdiri dari huruf atau angka tanpa spasi."
-          );
-        } else {
-          setErrorMessage(
-            "Gagal membuat akun. Periksa kembali data pendaftaran Anda dan coba lagi."
-          );
-        }
-        return;
-      }
-
-      const user = authData.user;
-      if (!user) {
-        setErrorMessage("Pendaftaran gagal diproses. Silakan coba lagi.");
-        return;
-      }
-
-      if (user.identities && user.identities.length === 0) {
-        setErrorMessage(
-          "NIM ini sudah terdaftar sebelumnya. Silakan masuk melalui halaman Login."
-        );
-        return;
-      }
-
-      if (!authData.session) {
-        setErrorMessage(
-          "Akun Auth terbuat, namun sesi belum aktif karena konfirmasi email Supabase masih menyala. Nonaktifkan 'Confirm email' di Supabase Auth Settings."
-        );
-        return;
-      }
-
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: user.id,
+      const result = await register({
         nim: nim.trim(),
         full_name: cleanedName,
         faculty_code: selectedFaculty.kode,
-        faculty_name: selectedFaculty.nama,
         prodi_code: selectedProdi.kode,
-        prodi_name: selectedProdi.nama,
-        degree: selectedProdi.jenjang,
         division,
         batch_year: parsedYear,
         whatsapp: waCheck.value,
-        role: "member",
-        status: "pending",
+        pin,
       });
 
-      if (profileError) {
-        if (profileError.code === "23505") {
-          setErrorMessage("NIM sudah terdaftar pada profil anggota.");
-        } else {
-          setErrorMessage(
-            "Akun berhasil dibuat, namun gagal menyimpan data profil. Silakan hubungi Admin GenBI UMP."
-          );
-        }
+      if (!result.ok) {
+        setErrorMessage(result.error);
         return;
       }
 

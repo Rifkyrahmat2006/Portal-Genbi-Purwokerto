@@ -1,7 +1,6 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdminPage } from "@/server/session";
 import {
   AdminNavShell,
   type AdminNavProfile,
@@ -33,28 +32,7 @@ async function AdminLayoutLoader({
   children: React.ReactNode;
 }) {
   await connection();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, nim, full_name, division, role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const isAllowedAdmin =
-    profile?.status === "active" &&
-    (profile.role === "admin" || profile.role === "super_admin");
-
-  if (!isAllowedAdmin || !profile) {
-    redirect("/dashboard");
-  }
+  const profile = await requireAdminPage();
 
   const navProfile: AdminNavProfile = {
     id: profile.id,

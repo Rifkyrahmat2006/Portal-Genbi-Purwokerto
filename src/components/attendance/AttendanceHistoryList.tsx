@@ -8,8 +8,7 @@ import {
   MapPin,
   XCircle,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { getSignedProofUrl } from "@/lib/image-upload";
+import { getProofUrl } from "@/lib/image-upload";
 import {
   EVENT_CATEGORY_LABELS,
   formatWibDateRange,
@@ -81,21 +80,13 @@ const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {
 export function AttendanceHistoryList({ items }: AttendanceHistoryListProps) {
   const [openingId, setOpeningId] = useState<string | null>(null);
 
-  async function handleOpenProof(itemId: string, proofPath: string) {
+  function handleOpenProof(itemId: string, proofPath: string) {
     setOpeningId(itemId);
-    try {
-      const supabase = createClient();
-      const url = await getSignedProofUrl(
-        supabase,
-        "attendance-proofs",
-        proofPath
-      );
-      if (url) {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    } finally {
-      setOpeningId(null);
+    const url = getProofUrl("attendance-proofs", proofPath);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
     }
+    setOpeningId(null);
   }
 
   return (
