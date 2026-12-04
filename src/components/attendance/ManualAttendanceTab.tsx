@@ -338,7 +338,7 @@ export function ManualAttendanceTab({
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700">
-                  Upload Surat Keterangan / Bukti (Dari Galeri, maks. 400KB){" "}
+                  Upload Surat Keterangan / Bukti (Dari Galeri){" "}
                   <span className="text-red-500">*</span>
                 </label>
                 <label className="mt-1.5 flex min-h-[88px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-center transition-colors hover:border-genbi-blue hover:bg-blue-50/30">

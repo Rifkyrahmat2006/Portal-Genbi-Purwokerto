@@ -18,7 +18,6 @@ import {
   hasDangerousPdfScriptTags,
   isBlockedMimeOrExtension,
   looksLikeMarkupOrScript,
-  type DetectedBinaryFileType,
 } from "@/lib/file-security";
 import { getFirstZodErrorMessage } from "@/lib/validation-schemas";
 
@@ -37,56 +36,26 @@ const uploadMetaSchema = z.object({
 
 const PDF_CAPABLE_BUCKETS = new Set(["certificates", "busyness-proofs"]);
 
+/**
+ * Semua gambar disimpan sebagai WebP dengan sisi terpanjang 1280px: jauh lebih kecil daripada
+ * JPEG/PNG, tetapi teks pada bukti dan sertifikat tetap terbaca.
+ * Tanpa .withMetadata(), sharp membuang seluruh metadata EXIF, GPS, XMP, dan IPTC.
+ */
 async function reencodeAndStripImageMetadata(
-  inputBuffer: Buffer,
-  imageType: Exclude<DetectedBinaryFileType, "pdf">
+  inputBuffer: Buffer
 ): Promise<{ buffer: Buffer; mimeType: string; ext: string }> {
-  const encodeByType = async (
-    pipeline: ReturnType<typeof sharp>,
-    quality: number
-  ): Promise<{ buffer: Buffer; mimeType: string; ext: string }> => {
-    // Tanpa .withMetadata(): Sharp otomatis menghapus seluruh metadata EXIF, GPS, XMP, & IPTC.
-    if (imageType === "png") {
-      return {
-        buffer: await pipeline.png({ compressionLevel: 8 }).toBuffer(),
-        mimeType: "image/png",
-        ext: "png",
-      };
-    }
-    if (imageType === "webp") {
-      return {
-        buffer: await pipeline.webp({ quality }).toBuffer(),
-        mimeType: "image/webp",
-        ext: "webp",
-      };
-    }
-    return {
-      buffer: await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer(),
-      mimeType: "image/jpeg",
-      ext: "jpg",
-    };
-  };
+  const encode = (maxSide: number, quality: number) =>
+    sharp(inputBuffer, { limitInputPixels: 25_000_000 })
+      .rotate()
+      .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
+      .webp({ quality })
+      .toBuffer();
 
-  let output = await encodeByType(
-    sharp(inputBuffer, { limitInputPixels: 25_000_000 }).rotate(),
-    84
-  );
+  let buffer = await encode(1280, 70);
+  // Cadangan untuk gambar yang sangat rumit
+  if (buffer.byteLength > MAX_IMAGE_UPLOAD_BYTES) buffer = await encode(1024, 55);
 
-  if (output.buffer.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
-    output = await encodeByType(
-      sharp(inputBuffer, { limitInputPixels: 25_000_000 })
-        .rotate()
-        .resize({
-          width: 1280,
-          height: 1280,
-          fit: "inside",
-          withoutEnlargement: true,
-        }),
-      74
-    );
-  }
-
-  return output;
+  return { buffer, mimeType: "image/webp", ext: "webp" };
 }
 
 export async function POST(request: Request) {
@@ -258,10 +227,7 @@ export async function POST(request: Request) {
       isPdf = true;
     } else {
       try {
-        const processed = await reencodeAndStripImageMetadata(
-          rawBuffer,
-          binaryType
-        );
+        const processed = await reencodeAndStripImageMetadata(rawBuffer);
         if (processed.buffer.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
           return NextResponse.json(
             { error: "Ukuran akhir gambar masih melebihi batas 1 MB." },

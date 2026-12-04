@@ -623,10 +623,6 @@ export function MemberMedsosClient({
                           }
                           className="block w-full text-xs text-slate-600 file:mr-3 file:min-h-[38px] file:rounded-lg file:border-0 file:bg-bi-navy file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-genbi-blue"
                         />
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Gambar akan dikompres otomatis maksimal 400KB sebelum
-                          diunggah.
-                        </p>
                       </div>
 
                       <div>
