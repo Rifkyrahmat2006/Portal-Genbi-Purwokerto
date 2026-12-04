@@ -19,7 +19,8 @@ import { normalizeWhatsapp } from "@/lib/auth-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { uuidStringSchema } from "@/lib/validation-schemas";
 import { isDuplicateError } from "../db-errors";
-import { assertActive, isAdmin, type Actor } from "../guard";
+import { assertActive, canSeeCampus, isAdmin, type Actor } from "../guard";
+import { visibleTo } from "../scope";
 import { assertOwnFile } from "../storage";
 import { isoDate, optionalText, optionalUrl, parse, text } from "./input";
 
@@ -119,7 +120,13 @@ export async function saveMedsosReport(actor: Actor, input: unknown) {
     const [target] = await db()
       .select()
       .from(medsosTargets)
-      .where(and(eq(medsosTargets.id, data.target_id), eq(medsosTargets.is_active, true)))
+      .where(
+        and(
+          eq(medsosTargets.id, data.target_id),
+          eq(medsosTargets.is_active, true),
+          visibleTo(medsosTargets.campus_id, actor)
+        )
+      )
       .limit(1);
     if (!target) throw new SafeAppError("Target akun medsos tidak ditemukan atau nonaktif.");
 
@@ -247,7 +254,8 @@ export async function listPollVotes(actor: Actor, pollIds: unknown) {
   const rows = await db()
     .select({ id: pollVotes.id, poll_id: pollVotes.poll_id, option_id: pollVotes.option_id, user_id: pollVotes.user_id })
     .from(pollVotes)
-    .where(inArray(pollVotes.poll_id, ids));
+    .innerJoin(polls, eq(polls.id, pollVotes.poll_id))
+    .where(and(inArray(pollVotes.poll_id, ids), visibleTo(polls.campus_id, actor)));
   return rows.map((row) => (isAdmin(actor) || row.user_id === actor.id ? row : { ...row, user_id: "" }));
 }
 
@@ -261,7 +269,11 @@ export async function castVote(actor: Actor, pollId: unknown, optionId: unknown)
     .innerJoin(polls, eq(polls.id, pollOptions.poll_id))
     .where(and(eq(pollOptions.id, ids.optionId), eq(polls.id, ids.pollId)))
     .limit(1);
-  if (!row || !matchesAudience(row.poll.target_type, row.poll.target_divisions, actor.division)) {
+  if (
+    !row ||
+    !canSeeCampus(actor, row.poll.campus_id) ||
+    !matchesAudience(row.poll.target_type, row.poll.target_divisions, actor.division)
+  ) {
     throw new SafeAppError("Polling atau opsi tidak ditemukan.");
   }
   if (!row.poll.is_active || (row.poll.closes_at && Date.parse(row.poll.closes_at) <= Date.now())) {

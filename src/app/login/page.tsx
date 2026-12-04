@@ -62,7 +62,7 @@ export default function LoginPage() {
       <div className="mx-auto w-full max-w-md">
         <AuthBrandHeader
           title="Masuk Portal Anggota"
-          subtitle="Gunakan NIM UMP dan PIN Anda untuk mengakses portal."
+          subtitle="Gunakan NIM dan PIN Anda untuk mengakses portal."
         />
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
@@ -82,7 +82,7 @@ export default function LoginPage() {
                 htmlFor="nim"
                 className="block text-sm font-semibold text-slate-700"
               >
-                NIM UMP
+                NIM
               </label>
               <input
                 id="nim"
@@ -153,7 +153,7 @@ export default function LoginPage() {
 
           <div className="mt-6 border-t border-slate-100 pt-5 text-center">
             <p className="text-sm text-slate-600">
-              Anggota baru GenBI UMP?{" "}
+              Anggota baru GenBI?{" "}
               <Link
                 href="/register"
                 className="font-semibold text-genbi-blue hover:text-bi-navy hover:underline"

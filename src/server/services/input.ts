@@ -41,3 +41,9 @@ export const isoTimestamp = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)), "Format waktu tidak valid.");
 export const divisions = z.array(z.string().max(100)).max(30).default([]);
+
+export const campusEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Format email kampus tidak valid.").max(190, "Email terlalu panjang."));

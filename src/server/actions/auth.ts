@@ -57,3 +57,7 @@ export async function changePin(input: unknown) {
 export async function setMemberStatus(memberId: unknown, status: unknown) {
   return runAction((actor) => auth.setMemberStatus(actor, memberId, status));
 }
+
+export async function setCampusEmail(memberId: unknown, email: unknown) {
+  return runAction((actor) => auth.setCampusEmail(actor, memberId, email));
+}

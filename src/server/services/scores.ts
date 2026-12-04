@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
   achievements,
@@ -13,8 +13,13 @@ import {
 import type { MemberScore, Tables } from "@/types/database";
 import { computeScores } from "../score-formula";
 
-export async function getActiveScoringConfig(): Promise<Tables<"scoring_configs"> | null> {
-  const [row] = await db().select().from(scoringConfigs).where(eq(scoringConfigs.is_active, true)).limit(1);
+/** Konfigurasi aktif satu kampus; akun pusat (tanpa kampus) memakai konfigurasi UMP sebagai tampilan. */
+export async function getActiveScoringConfig(campusId: string | null): Promise<Tables<"scoring_configs"> | null> {
+  const [row] = await db()
+    .select()
+    .from(scoringConfigs)
+    .where(and(eq(scoringConfigs.is_active, true), eq(scoringConfigs.campus_id, campusId ?? "ump")))
+    .limit(1);
   return row ?? null;
 }
 
@@ -31,19 +36,21 @@ async function countByUser(
 }
 
 /**
- * Skor seluruh anggota aktif, urut dari tertinggi. Hanya data agregat.
+ * Skor anggota aktif satu kampus (atau semua), urut dari tertinggi. Hanya data agregat.
+ * Kegiatan wajib dan polling yang dihitung adalah milik kampus anggota ditambah gabungan.
  * Pemanggil wajib sudah memeriksa bahwa pengguna berhak melihatnya.
  */
-export async function getMemberScores(): Promise<MemberScore[]> {
-  const config = await getActiveScoringConfig();
-  if (!config) return [];
-
+export async function getMemberScores(campusId?: string | null): Promise<MemberScore[]> {
   const approvedMedsos = (type: "wajib" | "pribadi") =>
     and(eq(medsosReports.report_type, type), eq(medsosReports.verification_status, "approved"));
+  const perCampus = async (table: typeof events | typeof polls, where?: SQL) =>
+    db().select({ campus_id: table.campus_id, total: count() }).from(table).where(where).groupBy(table.campus_id);
 
-  const [members, hadir, wajib, pribadi, prestasi, votes, [eventTotal], [pollTotal]] = await Promise.all([
+  const [configs, members, hadir, wajib, pribadi, prestasi, votes, eventTotals, pollTotals] = await Promise.all([
+    db().select().from(scoringConfigs).where(eq(scoringConfigs.is_active, true)),
     db()
       .select({
+        campus_id: profiles.campus_id,
         user_id: profiles.id,
         nim: profiles.nim,
         full_name: profiles.full_name,
@@ -53,20 +60,24 @@ export async function getMemberScores(): Promise<MemberScore[]> {
         avatar_url: profiles.avatar_url,
       })
       .from(profiles)
-      .where(eq(profiles.status, "active")),
+      .where(and(eq(profiles.status, "active"), campusId ? eq(profiles.campus_id, campusId) : undefined)),
     countByUser(attendances, and(eq(attendances.status, "hadir"), eq(attendances.verification_status, "approved"))),
     countByUser(medsosReports, approvedMedsos("wajib")),
     countByUser(medsosReports, approvedMedsos("pribadi")),
     countByUser(achievements, eq(achievements.verification_status, "approved")),
     countByUser(pollVotes),
-    db().select({ total: count() }).from(events).where(eq(events.is_mandatory, true)),
-    db().select({ total: count() }).from(polls),
+    perCampus(events, eq(events.is_mandatory, true)),
+    perCampus(polls),
   ]);
 
-  const totals = { mandatoryEvents: eventTotal.total, polls: pollTotal.total };
+  const totalFor = (rows: { campus_id: string | null; total: number }[], campus: string) =>
+    rows.filter((r) => r.campus_id === null || r.campus_id === campus).reduce((sum, r) => sum + r.total, 0);
 
   return members
-    .map((member) => {
+    .flatMap((member) => {
+      // Akun pusat tidak dinilai
+      const config = configs.find((c) => c.campus_id === member.campus_id);
+      if (!member.campus_id || !config) return [];
       const counts = {
         hadir_count: hadir.get(member.user_id) ?? 0,
         medsos_wajib_count: wajib.get(member.user_id) ?? 0,
@@ -74,7 +85,11 @@ export async function getMemberScores(): Promise<MemberScore[]> {
         achievement_count: prestasi.get(member.user_id) ?? 0,
         poll_vote_count: votes.get(member.user_id) ?? 0,
       };
-      return { ...member, ...counts, ...computeScores(counts, config, totals) };
+      const totals = {
+        mandatoryEvents: totalFor(eventTotals, member.campus_id),
+        polls: totalFor(pollTotals, member.campus_id),
+      };
+      return [{ ...member, ...counts, ...computeScores(counts, config, totals) }];
     })
     .sort((a, b) => b.total_score - a.total_score || a.full_name.localeCompare(b.full_name, "id"));
 }

@@ -19,10 +19,10 @@ async function main() {
 
   await db()
     .update(profiles)
-    .set({ role: "super_admin", status: "active", approved_at: new Date().toISOString() })
+    .set({ role: "super_admin", status: "active", campus_id: null, approved_at: new Date().toISOString() })
     .where(eq(profiles.id, member.id));
 
-  console.log(`${member.full_name} (${nim}) sekarang Super Admin aktif.`);
+  console.log(`${member.full_name} (${nim}) sekarang Super Admin pusat.`);
   await db().$client.promise().end();
 }
 

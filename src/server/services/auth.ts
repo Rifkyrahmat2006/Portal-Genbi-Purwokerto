@@ -1,18 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { credentials, profiles } from "@/db/schema";
-import { normalizeWhatsapp, umpAcademicData, validateNim } from "@/lib/auth-helpers";
+import { campuses, credentials, divisions, faculties, profiles, studyPrograms } from "@/db/schema";
+import { normalizeWhatsapp, validateNim } from "@/lib/auth-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { pinOrPasswordSchema, uuidStringSchema } from "@/lib/validation-schemas";
 import type { AccountStatus } from "@/types/database";
 import { isDuplicateError } from "../db-errors";
-import { assertAdmin, assertSuperAdmin, isSuperAdmin, type Actor } from "../guard";
+import {
+  assertAdmin,
+  assertCampusAdmin,
+  assertPusat,
+  assertSuperAdmin,
+  isPusat,
+  type Actor,
+} from "../guard";
+import { campusIdSchema } from "./campus";
 import { hashPassword, verifyPassword } from "../password";
 import { clearRateLimit, consumeRateLimit } from "../rate-limit";
 import { deleteUserSessions } from "../session-store";
-import { parse, text } from "./input";
+import { campusEmailSchema, parse, text } from "./input";
 
 const WINDOW = 15 * 60;
 const WRONG_LOGIN = "NIM atau PIN yang Anda masukkan salah.";
@@ -22,7 +30,28 @@ const nimSchema = z
   .trim()
   .refine((value) => validateNim(value).valid, "NIM harus terdiri dari 5–20 karakter huruf/angka tanpa spasi.");
 
+/** Email harus memakai domain kampus bila daftar domainnya sudah diisi. */
+async function assertCampusDomain(campusId: string | null, email: string) {
+  if (!campusId) return;
+  const [campus] = await db().select().from(campuses).where(eq(campuses.id, campusId)).limit(1);
+  const domains = campus?.email_domains ?? [];
+  if (domains.length > 0 && !domains.includes(email.split("@")[1])) {
+    throw new SafeAppError(`Gunakan email kampus berakhiran @${domains.join(" atau @")}.`);
+  }
+}
+
+function duplicateAccountError(error: unknown) {
+  const detail = String((error as { cause?: { message?: string } }).cause?.message ?? error);
+  return new SafeAppError(
+    detail.includes("campus_email")
+      ? "Email kampus ini sudah dipakai akun lain."
+      : "NIM ini sudah terdaftar. Silakan masuk melalui halaman Login."
+  );
+}
+
 const registerSchema = z.object({
+  campus_id: campusIdSchema,
+  campus_email: campusEmailSchema,
   nim: nimSchema,
   full_name: text("Nama lengkap", 150).refine((v) => v.length >= 3, "Nama lengkap minimal 3 karakter."),
   faculty_code: z.string(),
@@ -37,13 +66,27 @@ export async function registerMember(input: unknown, ip: string): Promise<string
   await consumeRateLimit(`register:ip:${ip}`, 20, 60 * 60);
   const data = parse(registerSchema, input);
 
-  // Nama fakultas/prodi diambil dari data resmi, bukan dari kiriman browser
-  const faculty = umpAcademicData.fakultas.find((f) => f.kode === data.faculty_code);
-  const prodi = faculty?.program_studi.find((p) => p.kode === data.prodi_code);
-  if (!faculty || !prodi) throw new SafeAppError("Fakultas atau Program Studi tidak dikenal.");
-  if (!umpAcademicData.divisi_genbi.some((d) => d.nama === data.division)) {
-    throw new SafeAppError("Divisi GenBI tidak dikenal.");
-  }
+  // Nama fakultas/prodi diambil dari database, bukan dari kiriman browser
+  const [choice] = await db()
+    .select({ faculty: faculties, program: studyPrograms })
+    .from(studyPrograms)
+    .innerJoin(faculties, eq(faculties.id, studyPrograms.faculty_id))
+    .where(
+      and(
+        eq(faculties.campus_id, data.campus_id),
+        eq(faculties.code, data.faculty_code),
+        eq(studyPrograms.code, data.prodi_code)
+      )
+    )
+    .limit(1);
+  if (!choice) throw new SafeAppError("Fakultas atau Program Studi tidak dikenal.");
+  const [division] = await db()
+    .select({ id: divisions.id })
+    .from(divisions)
+    .where(and(eq(divisions.campus_id, data.campus_id), eq(divisions.name, data.division)))
+    .limit(1);
+  if (!division) throw new SafeAppError("Divisi GenBI tidak dikenal.");
+  await assertCampusDomain(data.campus_id, data.campus_email);
   const whatsapp = normalizeWhatsapp(data.whatsapp);
   if (!whatsapp.valid) throw new SafeAppError(whatsapp.error ?? "Nomor WhatsApp tidak valid.");
 
@@ -53,14 +96,15 @@ export async function registerMember(input: unknown, ip: string): Promise<string
     await db().transaction(async (tx) => {
       await tx.insert(profiles).values({
         id,
-        campus_id: "ump",
+        campus_id: data.campus_id,
+        campus_email: data.campus_email,
         nim: data.nim,
         full_name: data.full_name,
-        faculty_code: faculty.kode,
-        faculty_name: faculty.nama,
-        prodi_code: prodi.kode,
-        prodi_name: prodi.nama,
-        degree: prodi.jenjang,
+        faculty_code: choice.faculty.code,
+        faculty_name: choice.faculty.name,
+        prodi_code: choice.program.code,
+        prodi_name: choice.program.name,
+        degree: choice.program.degree,
         division: data.division,
         batch_year: data.batch_year,
         whatsapp: whatsapp.value,
@@ -70,9 +114,7 @@ export async function registerMember(input: unknown, ip: string): Promise<string
       await tx.insert(credentials).values({ user_id: id, password_hash: passwordHash });
     });
   } catch (error) {
-    if (isDuplicateError(error)) {
-      throw new SafeAppError("NIM ini sudah terdaftar. Silakan masuk melalui halaman Login.");
-    }
+    if (isDuplicateError(error)) throw duplicateAccountError(error);
     throw error;
   }
   return id;
@@ -129,13 +171,23 @@ async function findMember(memberId: string) {
   return member;
 }
 
+/** Akun Super Admin lain hanya boleh disentuh pusat. */
+async function findManageableMember(actor: Actor, memberId: string) {
+  const member = await findMember(memberId);
+  assertCampusAdmin(actor, member.campus_id);
+  if (member.role === "super_admin" && member.id !== actor.id && !isPusat(actor)) {
+    throw new SafeAppError("Hanya Super Admin pusat yang dapat mengubah akun Super Admin.");
+  }
+  return member;
+}
+
 export async function resetMemberPin(actor: Actor, input: unknown) {
   assertSuperAdmin(actor);
   const data = parse(z.object({ memberId: uuidStringSchema, newPin: pinOrPasswordSchema }), input);
   if (data.memberId === actor.id) {
     throw new SafeAppError("Gunakan menu Profil & Rapor untuk mengubah PIN akun Anda sendiri.");
   }
-  const member = await findMember(data.memberId);
+  const member = await findManageableMember(actor, data.memberId);
   await writePassword(member.id, data.newPin);
   await deleteUserSessions(member.id);
   await clearRateLimit(`login:nim:${member.nim.toLowerCase()}`);
@@ -151,7 +203,9 @@ export async function setMemberRole(actor: Actor, input: unknown) {
   if (data.memberId === actor.id && data.role !== "super_admin") {
     throw new SafeAppError("Anda tidak dapat menurunkan role Super Admin milik akun Anda sendiri.");
   }
-  await findMember(data.memberId);
+  await findManageableMember(actor, data.memberId);
+  // Menetapkan ketua komisariat adalah wewenang pusat
+  if (data.role === "super_admin") assertPusat(actor);
   await db().update(profiles).set({ role: data.role }).where(eq(profiles.id, data.memberId));
   return { id: data.memberId, role: data.role };
 }
@@ -162,10 +216,7 @@ export async function setMemberStatus(actor: Actor, memberId: unknown, status: u
   const nextStatus: AccountStatus = parse(z.enum(["pending", "active", "inactive", "rejected"]), status);
   if (id === actor.id) throw new SafeAppError("Anda tidak dapat mengubah status akun Anda sendiri.");
 
-  const member = await findMember(id);
-  if (member.role === "super_admin" && !isSuperAdmin(actor)) {
-    throw new SafeAppError("Admin biasa tidak diizinkan mengubah status akun Super Admin.");
-  }
+  await findManageableMember(actor, id);
 
   await db()
     .update(profiles)
@@ -174,5 +225,24 @@ export async function setMemberStatus(actor: Actor, memberId: unknown, status: u
       ...(nextStatus === "active" ? { approved_by: actor.id, approved_at: new Date().toISOString() } : {}),
     })
     .where(eq(profiles.id, id));
+  return findMember(id);
+}
+
+/** Pemilik akun hanya boleh mengisi sekali; setelahnya perubahan lewat admin kampus atau pusat. */
+export async function setCampusEmail(actor: Actor, memberId: unknown, email: unknown) {
+  const id = parse(uuidStringSchema, memberId);
+  const value = parse(campusEmailSchema, email);
+  let member = await findMember(id);
+  if (!(id === actor.id && !member.campus_email)) {
+    assertAdmin(actor);
+    member = await findManageableMember(actor, id);
+  }
+  await assertCampusDomain(member.campus_id, value);
+  try {
+    await db().update(profiles).set({ campus_email: value }).where(eq(profiles.id, id));
+  } catch (error) {
+    if (isDuplicateError(error)) throw new SafeAppError("Email kampus ini sudah dipakai akun lain.");
+    throw error;
+  }
   return findMember(id);
 }

@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { Crown, Filter, Medal, Search, Trophy } from "lucide-react";
-import { umpAcademicData } from "@/lib/auth-helpers";
 import type { MemberScore } from "@/types/database";
 
 interface MemberLeaderboardClientProps {
@@ -10,6 +9,8 @@ interface MemberLeaderboardClientProps {
   currentUserDivision: string;
   periodName: string;
   scores: MemberScore[];
+  divisions: string[];
+  campusName: string;
 }
 
 function getInitials(name: string) {
@@ -26,6 +27,8 @@ export function MemberLeaderboardClient({
   currentUserDivision,
   periodName,
   scores,
+  divisions,
+  campusName,
 }: MemberLeaderboardClientProps) {
   const [divisionFilter, setDivisionFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -98,7 +101,7 @@ export function MemberLeaderboardClient({
               <span>Leaderboard Keaktifan · Periode {periodName}</span>
             </div>
             <h1 className="mt-2 text-xl font-bold tracking-tight text-bi-navy sm:text-2xl">
-              Peringkat Keaktifan Anggota GenBI UMP
+              Peringkat Keaktifan Anggota GenBI {campusName}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Pemeringkatan real-time berdasarkan kehadiran kegiatan, laporan
@@ -149,13 +152,13 @@ export function MemberLeaderboardClient({
           <select
             value={divisionFilter}
             onChange={(e) => setDivisionFilter(e.target.value)}
-            aria-label="Filter Divisi GenBI UMP"
+            aria-label="Filter Divisi GenBI"
             className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-bi-navy outline-none focus:border-genbi-blue"
           >
             <option value="all">Semua Divisi ({scores.length})</option>
-            {umpAcademicData.divisi_genbi.map((div) => (
-              <option key={div.kode} value={div.nama}>
-                {div.nama}
+            {divisions.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>

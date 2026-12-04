@@ -1,42 +1,5 @@
-import umpData from "@/data/ump-fakultas-prodi.json";
-
-export interface ProdiItem {
-  kode: string;
-  nama: string;
-  jenjang: string;
-  label: string;
-}
-
-export interface FakultasItem {
-  kode: string;
-  nama: string;
-  singkatan: string;
-  program_studi: ProdiItem[];
-}
-
-export interface DivisiItem {
-  kode: string;
-  nama: string;
-}
-
-export interface UmpAcademicData {
-  metadata: {
-    universitas: string;
-    singkatan: string;
-    komisariat: string;
-    kpwbi: string;
-    cakupan_jenjang: string[];
-    total_fakultas: number;
-    total_prodi: number;
-  };
-  divisi_genbi: DivisiItem[];
-  fakultas: FakultasItem[];
-}
-
-export const umpAcademicData = umpData as UmpAcademicData;
-
 /**
- * Memvalidasi format NIM mahasiswa UMP.
+ * Memvalidasi format NIM mahasiswa.
  */
 export function validateNim(nim: string): { valid: boolean; error?: string } {
   const cleaned = nim.trim();

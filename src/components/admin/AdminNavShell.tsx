@@ -14,10 +14,12 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  School,
   Users,
   X,
 } from "lucide-react";
 import { logout } from "@/server/actions/auth";
+import { getCampus } from "@/lib/campuses";
 import type { UserRole } from "@/types/database";
 
 export interface AdminNavProfile {
@@ -26,6 +28,7 @@ export interface AdminNavProfile {
   full_name: string;
   division: string;
   role: UserRole;
+  campus_id: string | null;
 }
 
 interface AdminNavShellProps {
@@ -48,6 +51,9 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
   const [signingOut, setSigningOut] = useState(false);
 
   const isSuperAdmin = profile.role === "super_admin";
+  const campus = getCampus(profile.campus_id);
+  const scopeName = campus?.shortName ?? "Pusat";
+  const roleName = isSuperAdmin ? (campus ? "Ketua Komisariat" : "Super Admin Pusat") : "Pengurus / Admin";
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -60,9 +66,12 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
   }
 
   function renderNavLinks(onNavigate?: () => void) {
+    const items = isSuperAdmin
+      ? [...ADMIN_NAV_ITEMS, { href: "/admin/kampus", label: "Kelola Kampus", icon: School, exact: false }]
+      : ADMIN_NAV_ITEMS;
     return (
       <>
-        {ADMIN_NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
           const isActive = item.exact
             ? pathname === item.href
@@ -129,21 +138,19 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
                   className="h-full w-full object-contain"
                 />
               </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/icons/logo%20ump.png"
-                  alt="Logo UMP"
-                  className="h-full w-full object-contain"
-                />
-              </div>
+              {campus && (
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={campus.logo} alt={`Logo ${campus.shortName}`} className="h-full w-full object-contain" />
+                </div>
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-bi-navy">
-                Panel Admin GenBI
+                Panel Admin {scopeName}
               </p>
               <p className="truncate text-[11px] font-medium text-slate-500">
-                {isSuperAdmin ? "Super Admin" : "Pengurus / Admin"}
+                {roleName}
               </p>
             </div>
           </div>
@@ -249,10 +256,10 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
               </button>
               <div>
                 <p className="text-sm font-bold leading-tight">
-                  Panel Admin GenBI UMP
+                  Panel Admin {scopeName}
                 </p>
                 <p className="text-[11px] text-slate-200">
-                  {isSuperAdmin ? "Super Admin" : "Admin Pengurus"}
+                  {roleName}
                 </p>
               </div>
             </div>

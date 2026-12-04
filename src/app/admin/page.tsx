@@ -11,9 +11,14 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import type { MySqlColumn } from "drizzle-orm/mysql-core";
 import { db } from "@/db";
 import { achievements, attendances, busynessRecords, events, medsosReports, profiles } from "@/db/schema";
+import { CampusFilter, type SearchParams } from "@/components/shared/CampusFilter";
+import { getCampusAccess } from "@/server/campus-access";
+import { getCampus } from "@/lib/campuses";
+import { ownedBy, ownedOrJoint } from "@/server/scope";
 import { requireAdminPage } from "@/server/session";
 import {
   formatPeriodMonthLabel,
@@ -37,9 +42,14 @@ function getWibMonthBoundsIso(periodMonth: string) {
   };
 }
 
-async function AdminSummaryContent() {
+async function AdminSummaryContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireAdminPage();
+  const actor = await requireAdminPage();
+  const access = await getCampusAccess(actor, (await searchParams).kampus);
+  const scope = access.scope ?? undefined;
+  const memberFilter = ownedBy(profiles.campus_id, actor, scope);
+  const ownMembers = (column: MySqlColumn) =>
+    memberFilter ? inArray(column, db().select({ id: profiles.id }).from(profiles).where(memberFilter)) : undefined;
 
   const currentPeriodMonth = getWibPeriodMonth();
   const currentMonthLabel = formatPeriodMonthLabel(currentPeriodMonth);
@@ -54,13 +64,16 @@ async function AdminSummaryContent() {
     pendingAchievements,
     pendingBusyness,
   ] = await Promise.all([
-    db().$count(profiles, eq(profiles.status, "active")),
-    db().$count(profiles, eq(profiles.status, "pending")),
-    db().$count(events, and(gte(events.start_time, startIso), lte(events.start_time, endIso))),
-    db().$count(attendances, eq(attendances.verification_status, "pending")),
-    db().$count(medsosReports, eq(medsosReports.verification_status, "pending")),
-    db().$count(achievements, eq(achievements.verification_status, "pending")),
-    db().$count(busynessRecords, eq(busynessRecords.verification_status, "pending")),
+    db().$count(profiles, and(eq(profiles.status, "active"), memberFilter)),
+    db().$count(profiles, and(eq(profiles.status, "pending"), memberFilter)),
+    db().$count(
+      events,
+      and(gte(events.start_time, startIso), lte(events.start_time, endIso), ownedOrJoint(events.campus_id, actor, scope))
+    ),
+    db().$count(attendances, and(eq(attendances.verification_status, "pending"), ownMembers(attendances.user_id))),
+    db().$count(medsosReports, and(eq(medsosReports.verification_status, "pending"), ownMembers(medsosReports.user_id))),
+    db().$count(achievements, and(eq(achievements.verification_status, "pending"), ownMembers(achievements.user_id))),
+    db().$count(busynessRecords, and(eq(busynessRecords.verification_status, "pending"), ownMembers(busynessRecords.user_id))),
   ]);
 
   const totalValidationQueue =
@@ -105,7 +118,7 @@ async function AdminSummaryContent() {
     {
       href: "/admin/anggota",
       title: "Validasi Anggota Baru",
-      desc: "Setujui pendaftar mahasiswa UMP, cari anggota, dan atur peran.",
+      desc: "Setujui pendaftar mahasiswa, cari anggota, dan atur peran.",
       icon: Users,
       badge:
         pendingMembers > 0
@@ -130,7 +143,7 @@ async function AdminSummaryContent() {
     {
       href: "/admin/interaksi",
       title: "Pengumuman & Polling",
-      desc: "Buat pengumuman tersemat serta polling suara anggota GenBI UMP.",
+      desc: "Buat pengumuman tersemat serta polling suara anggota GenBI.",
       icon: Megaphone,
       badge: null,
     },
@@ -138,10 +151,11 @@ async function AdminSummaryContent() {
 
   return (
     <div className="space-y-6">
+      {access.isPusat && <CampusFilter basePath="/admin" selected={access.scope} />}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-bi-navy">
-            Ringkasan Pengurus GenBI UMP
+            Ringkasan Pengurus GenBI {getCampus(access.scope)?.shortName ?? "Purwokerto"}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Pantau statistik keanggotaan, antrean verifikasi berkas, dan agenda
@@ -232,7 +246,7 @@ async function AdminSummaryContent() {
   );
 }
 
-export default function AdminOverviewPage() {
+export default function AdminOverviewPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={
@@ -244,7 +258,7 @@ export default function AdminOverviewPage() {
         </div>
       }
     >
-      <AdminSummaryContent />
+      <AdminSummaryContent searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -8,7 +8,7 @@ import { getMemberScores } from "../services/scores";
 export async function getMyScore() {
   return runAction(async (actor) => {
     assertActive(actor);
-    return (await getMemberScores()).find((score) => score.user_id === actor.id) ?? null;
+    return (await getMemberScores(actor.campus_id)).find((score) => score.user_id === actor.id) ?? null;
   });
 }
 

@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { announcements, attendances, eventTargets, events, medsosReports, medsosTargets, pollOptions, polls, profiles } from "@/db/schema";
 import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
 import { listPollVotes } from "@/server/services/member";
+import { visibleTo } from "@/server/scope";
 import { requireMember } from "@/server/session";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
 import { HeroDashboardCard } from "@/components/dashboard/HeroDashboardCard";
@@ -125,19 +126,24 @@ async function DashboardContent() {
     announcementRows,
     pollRows,
   ] = await Promise.all([
-    isActive ? getMemberScores() : [],
-    getActiveScoringConfig(),
+    isActive ? getMemberScores(actor.campus_id) : [],
+    getActiveScoringConfig(actor.campus_id),
     isActive
       ? db()
           .select()
           .from(events)
-          .where(gte(events.end_time, startOfTodayWib))
+          .where(and(gte(events.end_time, startOfTodayWib), visibleTo(events.campus_id, actor)))
           .orderBy(asc(events.start_time))
           .limit(20)
       : [],
     db().select().from(eventTargets).where(eq(eventTargets.user_id, actor.id)),
     db().select().from(attendances).where(eq(attendances.user_id, actor.id)),
-    isActive ? db().select().from(medsosTargets).where(eq(medsosTargets.is_active, true)) : [],
+    isActive
+      ? db()
+          .select()
+          .from(medsosTargets)
+          .where(and(eq(medsosTargets.is_active, true), visibleTo(medsosTargets.campus_id, actor)))
+      : [],
     db()
       .select()
       .from(medsosReports)
@@ -152,7 +158,12 @@ async function DashboardContent() {
       ? db()
           .select()
           .from(announcements)
-          .where(or(isNull(announcements.expires_at), gt(announcements.expires_at, nowIso)))
+          .where(
+            and(
+              or(isNull(announcements.expires_at), gt(announcements.expires_at, nowIso)),
+              visibleTo(announcements.campus_id, actor)
+            )
+          )
           .orderBy(desc(announcements.is_pinned), desc(announcements.created_at))
           .limit(15)
       : [],
@@ -160,7 +171,13 @@ async function DashboardContent() {
       ? db()
           .select()
           .from(polls)
-          .where(and(eq(polls.is_active, true), or(isNull(polls.closes_at), gt(polls.closes_at, nowIso))))
+          .where(
+            and(
+              eq(polls.is_active, true),
+              or(isNull(polls.closes_at), gt(polls.closes_at, nowIso)),
+              visibleTo(polls.campus_id, actor)
+            )
+          )
           .orderBy(desc(polls.created_at))
           .limit(10)
       : [],

@@ -40,6 +40,7 @@ async function AdminLayoutLoader({
     full_name: profile.full_name,
     division: profile.division,
     role: profile.role,
+    campus_id: profile.campus_id,
   };
 
   return <AdminNavShell profile={navProfile}>{children}</AdminNavShell>;

@@ -29,7 +29,9 @@ export async function proxy(request: NextRequest) {
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (!isAdmin(actor)) return redirectTo("/dashboard");
-    const superOnly = pathname === "/admin/pengaturan" || pathname.startsWith("/admin/pengaturan/");
+    const superOnly = ["/admin/pengaturan", "/admin/kampus"].some(
+      (base) => pathname === base || pathname.startsWith(`${base}/`)
+    );
     if (superOnly && !isSuperAdmin(actor)) return redirectTo("/admin");
   }
 

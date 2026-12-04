@@ -1,7 +1,7 @@
 {
-  "name": "Portal GenBI UMP",
-  "short_name": "GenBI UMP",
-  "description": "Sistem Informasi Absensi, Laporan Media Sosial, Prestasi, dan Evaluasi Keaktifan Anggota GenBI Komisariat UMP (KPwBI Purwokerto).",
+  "name": "Portal GenBI Purwokerto",
+  "short_name": "GenBI Pwt",
+  "description": "Sistem Informasi Absensi, Laporan Media Sosial, Prestasi, dan Evaluasi Keaktifan Anggota GenBI Purwokerto (KPwBI Purwokerto).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

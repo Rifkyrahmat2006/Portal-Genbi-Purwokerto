@@ -75,7 +75,7 @@ export function MemberAbsensiClient({
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-bi-navy sm:text-2xl">
-          Absensi Kegiatan GenBI UMP
+          Absensi Kegiatan GenBI
         </h1>
         <p className="mt-1 text-xs text-slate-600 sm:text-sm">
           Ambil foto selfie langsung di lokasi acara (otomatis disetujui),

@@ -749,7 +749,7 @@ export function MemberMedsosClient({
                     required
                     value={pribadiDescription}
                     onChange={(e) => setPribadiDescription(e.target.value)}
-                    placeholder="Contoh: Reels edukasi QRIS & Cinta Bangga Paham Rupiah di UMP"
+                    placeholder="Contoh: Reels edukasi QRIS & Cinta Bangga Paham Rupiah di kampus"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-genbi-blue"
                   />
                 </div>

@@ -17,8 +17,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { unwrap } from "@/lib/action-result";
-import { setMemberStatus } from "@/server/actions/auth";
-import { umpAcademicData, validatePinOrPassword } from "@/lib/auth-helpers";
+import { setCampusEmail, setMemberStatus } from "@/server/actions/auth";
+import { validatePinOrPassword } from "@/lib/auth-helpers";
+import type { CampusAccess } from "@/lib/campus-access";
+import { CampusBadge } from "@/components/shared/CampusSelect";
 import {
   ACCOUNT_STATUS_LABELS,
   USER_ROLE_LABELS,
@@ -31,6 +33,7 @@ interface AdminMembersClientProps {
   initialMembers: Tables<"profiles">[];
   currentAdminId: string;
   currentAdminRole: UserRole;
+  access: CampusAccess;
 }
 
 function toWhatsappLink(phone: string | null): string | null {
@@ -45,6 +48,7 @@ export function AdminMembersClient({
   initialMembers,
   currentAdminId,
   currentAdminRole,
+  access,
 }: AdminMembersClientProps) {
   const router = useRouter();
   const [members, setMembers] = useState<Tables<"profiles">[]>(initialMembers);
@@ -68,6 +72,24 @@ export function AdminMembersClient({
   } | null>(null);
 
   const isSuperAdmin = currentAdminRole === "super_admin";
+  // Akun Super Admin lain hanya boleh diubah pusat
+  const canTouch = (member: Tables<"profiles">) => access.isPusat || member.role !== "super_admin";
+
+  async function handleChangeEmail(member: Tables<"profiles">) {
+    const next = window.prompt(`Email kampus untuk ${member.full_name}`, member.campus_email ?? "");
+    if (!next?.trim() || next.trim() === member.campus_email) return;
+    setFeedback(null);
+    setBusyMemberId(member.id);
+    try {
+      const data = await unwrap(setCampusEmail(member.id, next));
+      setMembers((prev) => prev.map((m) => (m.id === data.id ? data : m)));
+      setFeedback({ type: "success", text: `Email kampus ${member.full_name} diperbarui.` });
+    } catch (err) {
+      setFeedback({ type: "error", text: toSafeErrorMessage(err, "Gagal mengubah email kampus.") });
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
 
   const stats = useMemo(() => {
     const pending = members.filter((m) => m.status === "pending").length;
@@ -116,7 +138,7 @@ export function AdminMembersClient({
     member: Tables<"profiles">,
     nextStatus: AccountStatus
   ) {
-    if (!isSuperAdmin && member.role === "super_admin") {
+    if (!canTouch(member)) {
       setFeedback({
         type: "error",
         text: "Admin biasa tidak diizinkan mengubah status akun Super Admin.",
@@ -271,7 +293,7 @@ export function AdminMembersClient({
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-genbi-blue">
               <Users className="h-3.5 w-3.5" />
-              <span>Manajemen Anggota GenBI UMP</span>
+              <span>Manajemen Anggota GenBI</span>
             </div>
             <h1 className="mt-2 text-xl font-bold tracking-tight text-bi-navy sm:text-2xl">
               Validasi Pendaftar &amp; Direktori Anggota
@@ -410,6 +432,10 @@ export function AdminMembersClient({
                         {member.prodi_name} · Angkatan GenBI{" "}
                         {member.batch_year}
                       </p>
+                      <p className="flex flex-wrap items-center gap-2 break-all text-xs font-medium text-slate-700">
+                        {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                        {member.campus_email ?? "Email kampus belum diisi"}
+                      </p>
                       <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-500">
                         <span>Mendaftar {formatWibDateOnly(member.created_at)}</span>
                         {waUrl && member.whatsapp && (
@@ -481,9 +507,9 @@ export function AdminMembersClient({
                 className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-genbi-blue"
               >
                 <option value="all">Semua Divisi</option>
-                {umpAcademicData.divisi_genbi.map((div) => (
-                  <option key={div.kode} value={div.nama}>
-                    {div.nama}
+                {access.divisionsByCampus[access.scope ?? ""].map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>
@@ -542,12 +568,26 @@ export function AdminMembersClient({
                       <p className="mt-0.5 text-xs font-semibold text-genbi-blue">
                         Divisi {member.division}
                       </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                        <span className="break-all">{member.campus_email ?? "Email kampus belum diisi"}</span>
+                        {canTouch(member) && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleChangeEmail(member)}
+                            className="min-h-[32px] font-semibold text-genbi-blue hover:underline"
+                          >
+                            Ubah email
+                          </button>
+                        )}
+                      </div>
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
                         {isSuperAdmin ? (
                           <select
                             value={member.role}
-                            disabled={isBusy || isSelf}
+                            disabled={isBusy || isSelf || !canTouch(member)}
                             onChange={(e) =>
                               void handleChangeRole(
                                 member,
@@ -559,7 +599,9 @@ export function AdminMembersClient({
                           >
                             <option value="member">Anggota</option>
                             <option value="admin">Admin / Pengurus</option>
-                            <option value="super_admin">Super Admin</option>
+                            {(access.isPusat || member.role === "super_admin") && (
+                              <option value="super_admin">Ketua (Super Admin)</option>
+                            )}
                           </select>
                         ) : (
                           <span className="text-xs text-slate-500">
@@ -567,7 +609,7 @@ export function AdminMembersClient({
                           </span>
                         )}
 
-                        {!isSelf && (isSuperAdmin || member.role !== "super_admin") && (
+                        {!isSelf && canTouch(member) && (
                           <div className="flex flex-wrap items-center gap-2">
                             {isSuperAdmin && (
                               <button
@@ -645,6 +687,22 @@ export function AdminMembersClient({
                             <p className="font-mono text-xs text-slate-500">
                               {member.nim} · GenBI {member.batch_year}
                             </p>
+                            <p className="break-all text-[11px] text-slate-500">
+                              {member.campus_email ?? "Email kampus belum diisi"}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                              {canTouch(member) && (
+                                <button
+                                  type="button"
+                                  disabled={busyMemberId === member.id}
+                                  onClick={() => void handleChangeEmail(member)}
+                                  className="text-[11px] font-semibold text-genbi-blue hover:underline"
+                                >
+                                  Ubah email
+                                </button>
+                              )}
+                            </div>
                             {waUrl && member.whatsapp && (
                               <a
                                 href={waUrl}
@@ -674,7 +732,7 @@ export function AdminMembersClient({
                             {isSuperAdmin ? (
                               <select
                                 value={member.role}
-                                disabled={isBusy || isSelf}
+                                disabled={isBusy || isSelf || !canTouch(member)}
                                 onChange={(e) =>
                                   void handleChangeRole(
                                     member,
@@ -686,7 +744,9 @@ export function AdminMembersClient({
                               >
                                 <option value="member">Anggota</option>
                                 <option value="admin">Admin / Pengurus</option>
-                                <option value="super_admin">Super Admin</option>
+                                {(access.isPusat || member.role === "super_admin") && (
+                              <option value="super_admin">Ketua (Super Admin)</option>
+                            )}
                               </select>
                             ) : (
                               <span
@@ -704,7 +764,7 @@ export function AdminMembersClient({
                           </td>
                           <td className="px-4 py-3.5 text-right">
                             {isSelf ||
-                            (!isSuperAdmin && member.role === "super_admin") ? (
+                            !canTouch(member) ? (
                               <span className="text-xs text-slate-400">-</span>
                             ) : (
                               <div className="inline-flex items-center justify-end gap-2">

@@ -17,6 +17,9 @@ export type MedsosReportType = (typeof schema.MEDSOS_REPORT_TYPES)[number];
 type TableMap = {
   campuses: typeof schema.campuses;
   profiles: typeof schema.profiles;
+  faculties: typeof schema.faculties;
+  study_programs: typeof schema.studyPrograms;
+  divisions: typeof schema.divisions;
   scoring_configs: typeof schema.scoringConfigs;
   events: typeof schema.events;
   event_targets: typeof schema.eventTargets;
@@ -34,6 +37,7 @@ type TableMap = {
 export type Tables<T extends keyof TableMap> = TableMap[T]["$inferSelect"];
 
 export interface MemberScore {
+  campus_id: string | null;
   user_id: string;
   nim: string;
   full_name: string;
@@ -52,3 +56,6 @@ export interface MemberScore {
   score_participation: number;
   total_score: number;
 }
+
+export type { CampusId } from "@/lib/campuses";
+export type Campus = Tables<"campuses">;

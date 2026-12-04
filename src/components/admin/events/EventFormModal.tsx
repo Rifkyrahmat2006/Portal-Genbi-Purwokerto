@@ -13,7 +13,9 @@ import {
   X,
 } from "lucide-react";
 import { saveEvent } from "@/server/actions/admin";
-import { umpAcademicData } from "@/lib/auth-helpers";
+import type { CampusAccess } from "@/lib/campus-access";
+import { getCampus } from "@/lib/campuses";
+import { CampusSelect } from "@/components/shared/CampusSelect";
 import {
   EVENT_CATEGORIES,
   EVENT_CATEGORY_LABELS,
@@ -40,21 +42,25 @@ const LocationMapPicker = dynamic(
 
 export type AdminEventRow = Tables<"events">;
 
-const DEFAULT_UMP_LAT = -7.413611;
-const DEFAULT_UMP_LNG = 109.2725;
-
 interface EventFormModalProps {
   initialEvent: AdminEventRow | null;
+  access: CampusAccess;
   onClose: () => void;
   onSaved: (saved: AdminEventRow, isEdit: boolean) => void;
 }
 
 export function EventFormModal({
   initialEvent,
+  access,
   onClose,
   onSaved,
 }: EventFormModalProps) {
   const isEdit = Boolean(initialEvent);
+  const [campusId, setCampusId] = useState<string>(
+    initialEvent ? (initialEvent.campus_id ?? "") : (access.scope ?? "")
+  );
+  // Titik awal peta mengikuti kampus kegiatan
+  const origin = getCampus(campusId) ?? getCampus("ump")!;
 
   const [title, setTitle] = useState(initialEvent?.title ?? "");
   const [description, setDescription] = useState(
@@ -67,12 +73,12 @@ export function EventFormModal({
   const [latitude, setLatitude] = useState(
     initialEvent?.latitude != null
       ? String(initialEvent.latitude)
-      : String(DEFAULT_UMP_LAT)
+      : String(origin.latitude)
   );
   const [longitude, setLongitude] = useState(
     initialEvent?.longitude != null
       ? String(initialEvent.longitude)
-      : String(DEFAULT_UMP_LNG)
+      : String(origin.longitude)
   );
   const [radiusMeters, setRadiusMeters] = useState(
     String(initialEvent?.radius_meters ?? 100)
@@ -105,10 +111,10 @@ export function EventFormModal({
 
   const numericLat = Number.isFinite(Number.parseFloat(latitude))
     ? Number.parseFloat(latitude)
-    : DEFAULT_UMP_LAT;
+    : origin.latitude;
   const numericLng = Number.isFinite(Number.parseFloat(longitude))
     ? Number.parseFloat(longitude)
-    : DEFAULT_UMP_LNG;
+    : origin.longitude;
   const numericRadius = Number.isFinite(Number.parseInt(radiusMeters, 10))
     ? Math.max(10, Number.parseInt(radiusMeters, 10))
     : 100;
@@ -243,6 +249,7 @@ export function EventFormModal({
 
     const parsedWeight = Number.parseInt(pointsWeight, 10);
     const payload = {
+      campus_id: campusId || null,
       title: title.trim(),
       description: description.trim() || null,
       category,
@@ -307,6 +314,17 @@ export function EventFormModal({
             </div>
           )}
 
+          {access.isPusat && (
+            <CampusSelect
+              value={campusId}
+              disabled={isEdit}
+              onChange={(next) => {
+                setCampusId(next);
+                setTargetDivisions([]);
+              }}
+            />
+          )}
+
           <div>
             <label className="block text-sm font-semibold text-slate-700">
               Judul Kegiatan <span className="text-red-500">*</span>
@@ -348,7 +366,7 @@ export function EventFormModal({
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="Aula AK Anshori UMP"
+                placeholder="Contoh: Aula kampus"
                 className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-genbi-blue focus:outline-none"
               />
             </div>
@@ -571,18 +589,18 @@ export function EventFormModal({
 
             {targetType === "division" && (
               <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-                {umpAcademicData.divisi_genbi.map((div) => (
+                {access.divisionsByCampus[campusId].map((name) => (
                   <label
-                    key={div.kode}
+                    key={name}
                     className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700"
                   >
                     <input
                       type="checkbox"
-                      checked={targetDivisions.includes(div.nama)}
-                      onChange={() => toggleDivision(div.nama)}
+                      checked={targetDivisions.includes(name)}
+                      onChange={() => toggleDivision(name)}
                       className="h-4 w-4 accent-bi-navy"
                     />
-                    <span>{div.nama}</span>
+                    <span>{name}</span>
                   </label>
                 ))}
               </div>

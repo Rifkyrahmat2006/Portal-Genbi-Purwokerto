@@ -3,10 +3,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
-import { isAdmin } from "@/server/guard";
+import { canAdminCampus, isAdmin } from "@/server/guard";
+import { getCampusRow } from "@/server/services/campus";
 import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
 import { requireMember } from "@/server/session";
 import { isValidUuid } from "@/lib/security-helpers";
@@ -34,16 +35,26 @@ async function RaporContentLoader({
     redirect("/dashboard");
   }
 
-  const [[member], scores, config, [ketua]] = await Promise.all([
-    db().select().from(profiles).where(eq(profiles.id, userId)).limit(1),
-    actor.status === "active" ? getMemberScores() : [],
-    getActiveScoringConfig(),
-    db()
-      .select({ nim: profiles.nim })
-      .from(profiles)
-      .where(and(eq(profiles.status, "active"), like(profiles.full_name, "%Nur Utami Maulida%")))
-      .limit(1),
+  const [member] = await db().select().from(profiles).where(eq(profiles.id, userId)).limit(1);
+  // Admin kampus hanya boleh membuka rapor anggota kampusnya
+  if (member && actor.id !== userId && !canAdminCampus(actor, member.campus_id)) {
+    redirect("/dashboard");
+  }
+
+  const campusId = member?.campus_id ?? null;
+  const [scores, config, campus] = await Promise.all([
+    actor.status === "active" ? getMemberScores(campusId) : [],
+    getActiveScoringConfig(campusId),
+    getCampusRow(campusId),
   ]);
+  // NIM ketua diambil bila namanya cocok dengan anggota aktif kampus tersebut
+  const [ketua] = campus?.leader_name
+    ? await db()
+        .select({ nim: profiles.nim })
+        .from(profiles)
+        .where(and(eq(profiles.campus_id, campus.id), eq(profiles.full_name, campus.leader_name)))
+        .limit(1)
+    : [];
 
   if (!member) {
     return (
@@ -84,7 +95,7 @@ async function RaporContentLoader({
       scoringConfig={
         config ?? {
           id: "default",
-          campus_id: null,
+          campus_id: campusId,
           period_name: "2026/2027",
           is_active: true,
           weight_attendance: 0.4,
@@ -96,8 +107,9 @@ async function RaporContentLoader({
           updated_at: "",
         }
       }
+      campusId={campusId}
       ketua={{
-        full_name: "Nur Utami Maulida",
+        full_name: campus?.leader_name ?? "",
         nim: ketua?.nim ?? null,
       }}
       printedDateLabel={printedDateLabel}

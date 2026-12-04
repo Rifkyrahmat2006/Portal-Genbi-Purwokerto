@@ -21,7 +21,7 @@ export async function bootstrapSuperAdmin(nim = process.env.SUPER_ADMIN_NIM?.tri
 
   await db()
     .update(profiles)
-    .set({ role: "super_admin", status: "active", approved_at: new Date().toISOString() })
+    .set({ role: "super_admin", status: "active", campus_id: null, approved_at: new Date().toISOString() })
     .where(eq(profiles.id, member.id));
   return true;
 }

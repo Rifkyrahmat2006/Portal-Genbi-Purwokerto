@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { medsosReports, medsosTargets } from "@/db/schema";
+import { visibleTo } from "@/server/scope";
 import { requireMember } from "@/server/session";
 import { getWibPeriodMonth } from "@/lib/portal-helpers";
 import { MemberMedsosClient } from "@/components/medsos/MemberMedsosClient";
@@ -19,7 +20,11 @@ async function MedsosContentLoader() {
 
   const [targetRows, reportRows] = await Promise.all([
     actor.status === "active"
-      ? db().select().from(medsosTargets).where(eq(medsosTargets.is_active, true)).orderBy(asc(medsosTargets.created_at))
+      ? db()
+          .select()
+          .from(medsosTargets)
+          .where(and(eq(medsosTargets.is_active, true), visibleTo(medsosTargets.campus_id, actor)))
+          .orderBy(asc(medsosTargets.created_at))
       : [],
     db().select().from(medsosReports).where(eq(medsosReports.user_id, actor.id)).orderBy(desc(medsosReports.created_at)).limit(200),
   ]);

@@ -1,5 +1,7 @@
 "use client";
 
+import { getCampus } from "@/lib/campuses";
+
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import {
@@ -16,6 +18,7 @@ interface PrintableRaporClientProps {
   ketua: { full_name: string; nim?: string | null } | null;
   printedDateLabel: string;
   backHref: string;
+  campusId: string | null;
 }
 
 export function PrintableRaporClient({
@@ -25,7 +28,9 @@ export function PrintableRaporClient({
   ketua,
   printedDateLabel,
   backHref,
+  campusId,
 }: PrintableRaporClientProps) {
+  const campus = getCampus(campusId);
   const scoreAtt = Number(score?.score_attendance ?? 0);
   const scoreMed = Number(score?.score_medsos ?? 0);
   const scoreAch = Number(score?.score_achievement ?? 0);
@@ -106,21 +111,19 @@ export function PrintableRaporClient({
                     className="h-full w-full object-contain"
                   />
                 </div>
-                <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/logo%20ump.png"
-                    alt="Logo UMP"
-                    className="h-full w-full object-contain"
-                  />
-                </div>
+                {campus && (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={campus.logo} alt={`Logo ${campus.shortName}`} className="h-full w-full object-contain" />
+                  </div>
+                )}
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-genbi-blue">
                   Generasi Baru Indonesia (GenBI)
                 </p>
                 <h1 className="text-base font-extrabold uppercase tracking-tight text-bi-navy sm:text-lg">
-                  Komisariat Universitas Muhammadiyah Purwokerto
+                  Komisariat {campus?.name ?? "Purwokerto"}
                 </h1>
                 <p className="text-xs font-semibold text-slate-600">
                   Kantor Perwakilan Bank Indonesia (KPwBI) Purwokerto
@@ -159,7 +162,7 @@ export function PrintableRaporClient({
               </span>
             </div>
             <div className="flex justify-between gap-2 border-b border-slate-200/70 py-1 sm:justify-start">
-              <span className="w-32 shrink-0 text-slate-500">NIM UMP</span>
+              <span className="w-32 shrink-0 text-slate-500">NIM</span>
               <span className="font-mono font-bold text-slate-900">
                 : {member.nim}
               </span>
@@ -264,13 +267,13 @@ export function PrintableRaporClient({
               Mengetahui,
             </p>
             <p className="font-bold text-bi-navy">
-              Ketua Komisariat GenBI UMP
+              Ketua Komisariat GenBI {campus?.shortName}
             </p>
 
             <div className="my-11 border-b border-dashed border-slate-300 print:my-10" />
 
             <p className="font-bold text-slate-900 underline underline-offset-2">
-              {ketua?.full_name ?? "Nur Utami Maulida"}
+              {ketua?.full_name || "(Nama ketua belum diisi)"}
             </p>
             {ketua?.nim && (
               <p className="font-mono text-[11px] text-slate-500">

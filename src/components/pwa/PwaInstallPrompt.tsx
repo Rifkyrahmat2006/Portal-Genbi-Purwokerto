@@ -157,7 +157,7 @@ export function PwaInstallPrompt({
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold leading-snug">
-              Instal Aplikasi Portal GenBI UMP
+              Instal Aplikasi Portal GenBI Purwokerto
             </p>
             {deferredPrompt ? (
               <p className="mt-0.5 text-xs text-slate-100/90">

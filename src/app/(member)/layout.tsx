@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
+import { CampusEmailPrompt } from "@/components/shared/CampusEmailPrompt";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
 import { requireMember } from "@/server/session";
@@ -49,9 +50,15 @@ async function MemberLayoutLoader({
     avatar_url: profile.avatar_url,
     role: profile.role,
     status: profile.status,
+    campus_id: profile.campus_id,
   };
 
-  return <MemberNavShell profile={navProfile}>{children}</MemberNavShell>;
+  return (
+    <MemberNavShell profile={navProfile}>
+      {!profile.campus_email && <CampusEmailPrompt userId={profile.id} />}
+      {children}
+    </MemberNavShell>
+  );
 }
 
 export default function MemberLayout({

@@ -9,16 +9,16 @@ import {
   Printer,
   Search,
 } from "lucide-react";
-import { umpAcademicData } from "@/lib/auth-helpers";
 import { getScorePredicate } from "@/lib/portal-helpers";
 import type { MemberScore } from "@/types/database";
 
 interface AdminRaporClientProps {
   scores: MemberScore[];
   periodName: string;
+  divisions: string[];
 }
 
-export function AdminRaporClient({ scores, periodName }: AdminRaporClientProps) {
+export function AdminRaporClient({ scores, periodName, divisions }: AdminRaporClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [divisionFilter, setDivisionFilter] = useState("all");
   const [gradeFilter, setGradeFilter] = useState<"all" | "A" | "B" | "C" | "D">(
@@ -92,7 +92,7 @@ export function AdminRaporClient({ scores, periodName }: AdminRaporClientProps) 
     const periodSlug = periodName.replace(/[^a-zA-Z0-9]+/g, "-");
     XLSX.writeFile(
       workbook,
-      `rekap-nilai-keaktifan-genbi-ump-${periodSlug || "periode"}.xlsx`
+      `rekap-nilai-keaktifan-genbi-${periodSlug || "periode"}.xlsx`
     );
   }
 
@@ -183,9 +183,9 @@ export function AdminRaporClient({ scores, periodName }: AdminRaporClientProps) 
             className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-genbi-blue"
           >
             <option value="all">Semua Divisi</option>
-            {umpAcademicData.divisi_genbi.map((div) => (
-              <option key={div.kode} value={div.nama}>
-                {div.nama}
+            {divisions.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>

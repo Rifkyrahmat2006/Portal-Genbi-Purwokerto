@@ -126,7 +126,7 @@ export default function WaitingApprovalPage() {
       <div className="mx-auto w-full max-w-md">
         <AuthBrandHeader
           title="Status Verifikasi Akun"
-          subtitle="Verifikasi keanggotaan GenBI Komisariat UMP"
+          subtitle="Verifikasi keanggotaan GenBI"
         />
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
@@ -171,8 +171,8 @@ export default function WaitingApprovalPage() {
 
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">
                   {isRejected
-                    ? "Maaf, pendaftaran akun Anda belum dapat disetujui oleh pengurus. Silakan hubungi Sekretaris atau BPH GenBI UMP untuk konfirmasi data."
-                    : "Pendaftaran Anda telah tercatat. Pengurus Inti / Admin GenBI UMP sedang memverifikasi data keanggotaan Anda sebelum akses portal dibuka."}
+                    ? "Maaf, pendaftaran akun Anda belum dapat disetujui oleh pengurus. Silakan hubungi Sekretaris atau BPH GenBI untuk konfirmasi data."
+                    : "Pendaftaran Anda telah tercatat. Pengurus Inti / Admin GenBI sedang memverifikasi data keanggotaan Anda sebelum akses portal dibuka."}
                 </p>
               </div>
 

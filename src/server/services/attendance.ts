@@ -8,7 +8,7 @@ import { calculateDistanceMeters } from "@/lib/geo-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { proofStoragePathSchema, sanitizedTextSchema, uuidStringSchema } from "@/lib/validation-schemas";
 import { isDuplicateError } from "../db-errors";
-import type { Actor } from "../guard";
+import { canSeeCampus, type Actor } from "../guard";
 import { assertOwnFile, removeFile } from "../storage";
 import { parse } from "./input";
 
@@ -63,7 +63,7 @@ async function loadEligibleEvent(actor: Actor, eventId: string) {
     throw new HttpError("Akun Anda belum berstatus aktif untuk melakukan absensi.", 403);
   }
   const [event] = await db().select().from(events).where(eq(events.id, eventId)).limit(1);
-  if (!event) throw new HttpError("Kegiatan tidak ditemukan.", 404);
+  if (!event || !canSeeCampus(actor, event.campus_id)) throw new HttpError("Kegiatan tidak ditemukan.", 404);
 
   if (event.target_type === "division" && !(event.target_divisions ?? []).includes(actor.division)) {
     throw new HttpError("Kegiatan ini ditujukan khusus untuk divisi tertentu.", 403);

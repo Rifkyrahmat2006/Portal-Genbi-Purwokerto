@@ -4,6 +4,9 @@ import { connection } from "next/server";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { events } from "@/db/schema";
+import { CampusFilter, type SearchParams } from "@/components/shared/CampusFilter";
+import { getCampusAccess } from "@/server/campus-access";
+import { ownedOrJoint } from "@/server/scope";
 import { requireAdminPage } from "@/server/session";
 import { AdminEventsClient } from "@/components/admin/events/AdminEventsClient";
 
@@ -11,19 +14,29 @@ export const metadata: Metadata = {
   title: "Kegiatan & QR Absensi",
 };
 
-async function AdminEventsLoader() {
+async function AdminEventsLoader({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireAdminPage();
-  const eventRows = await db().select().from(events).orderBy(desc(events.start_time));
+  const actor = await requireAdminPage();
+  const access = await getCampusAccess(actor, (await searchParams).kampus);
+  const eventRows = await db()
+    .select()
+    .from(events)
+    .where(ownedOrJoint(events.campus_id, actor, access.scope ?? undefined))
+    .orderBy(desc(events.start_time));
 
   return (
+    <>
+      {access.isPusat && <CampusFilter basePath="/admin/kegiatan" selected={access.scope} />}
     <AdminEventsClient
       initialEvents={eventRows}
+      access={access}
+      key={access.scope ?? "semua"}
     />
+    </>
   );
 }
 
-export default function AdminKegiatanPage() {
+export default function AdminKegiatanPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={
@@ -33,7 +46,7 @@ export default function AdminKegiatanPage() {
         </div>
       }
     >
-      <AdminEventsLoader />
+      <AdminEventsLoader searchParams={searchParams} />
     </Suspense>
   );
 }

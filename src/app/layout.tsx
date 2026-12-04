@@ -20,17 +20,17 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: "Portal GenBI UMP",
-    template: "%s | Portal GenBI UMP",
+    default: "Portal GenBI Purwokerto",
+    template: "%s | Portal GenBI Purwokerto",
   },
   description:
-    "Sistem Informasi Absensi, Laporan Media Sosial, Prestasi, dan Evaluasi Keaktifan Anggota GenBI Komisariat Universitas Muhammadiyah Purwokerto.",
-  applicationName: "Portal GenBI UMP",
+    "Sistem Informasi Absensi, Laporan Media Sosial, Prestasi, dan Evaluasi Keaktifan Anggota GenBI Purwokerto (UMP, UIN Saizu, dan Unsoed).",
+  applicationName: "Portal GenBI Purwokerto",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Portal GenBI UMP",
+    title: "Portal GenBI Purwokerto",
   },
   icons: {
     icon: [

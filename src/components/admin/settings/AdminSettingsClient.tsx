@@ -26,17 +26,24 @@ import {
   MEDSOS_PLATFORMS,
 } from "@/lib/portal-helpers";
 import { toSafeErrorMessage, toSafeHttpUrl } from "@/lib/security-helpers";
+import { canManage, type CampusAccess } from "@/lib/campus-access";
+import { campusLabel, type CampusId } from "@/lib/campuses";
 import type { MedsosPlatform, Tables } from "@/types/database";
 
 interface AdminSettingsClientProps {
   initialConfig: Tables<"scoring_configs"> | null;
   initialTargets: Tables<"medsos_targets">[];
+  access: CampusAccess;
+  campusId: CampusId;
 }
 
 export function AdminSettingsClient({
   initialConfig,
   initialTargets,
+  access,
+  campusId,
 }: AdminSettingsClientProps) {
+  const [tShared, setTShared] = useState(false);
   const router = useRouter();
 
   // State Bobot Penilaian
@@ -123,6 +130,7 @@ export function AdminSettingsClient({
     setSavingConfig(true);
     try {
       const payload = {
+        campus_id: campusId,
         period_name: periodName.trim(),
         weight_attendance: Number((bpAtt / 100).toFixed(2)),
         weight_medsos: Number((bpMed / 100).toFixed(2)),
@@ -159,6 +167,7 @@ export function AdminSettingsClient({
       "Follow, like, dan komentar pada unggahan terbaru bulan ini."
     );
     setTActive(true);
+    setTShared(false);
   }
 
   function startEditTarget(item: Tables<"medsos_targets">) {
@@ -169,6 +178,7 @@ export function AdminSettingsClient({
     setTUrl(item.account_url ?? "");
     setTInstruction(item.instruction ?? "");
     setTActive(item.is_active);
+    setTShared(item.campus_id === null);
     setFeedback(null);
   }
 
@@ -187,6 +197,7 @@ export function AdminSettingsClient({
     setSavingTarget(true);
     try {
       const payload = {
+        campus_id: tShared ? null : campusId,
         platform: tPlatform,
         account_name: tName.trim(),
         account_handle: tHandle.trim(),
@@ -281,7 +292,7 @@ export function AdminSettingsClient({
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Atur formula bobot penilaian keaktifan (wajib berjumlah 1.00) serta
-          kelola daftar akun media sosial wajib GenBI Komisariat UMP.
+          kelola daftar akun media sosial wajib GenBI {campusLabel(campusId)}.
         </p>
       </section>
 
@@ -461,6 +472,17 @@ export function AdminSettingsClient({
           onSubmit={(e) => void handleSaveTarget(e)}
           className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2"
         >
+          {access.isPusat && !editingTargetId && (
+            <label className="flex min-h-[44px] items-center gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={tShared}
+                onChange={(e) => setTShared(e.target.checked)}
+                className="h-4 w-4 accent-bi-navy"
+              />
+              Berlaku bersama untuk semua kampus
+            </label>
+          )}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Platform *
@@ -487,7 +509,7 @@ export function AdminSettingsClient({
               required
               value={tName}
               onChange={(e) => setTName(e.target.value)}
-              placeholder="Contoh: GenBI Komisariat UMP"
+              placeholder="Contoh: GenBI Komisariat"
               className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
             />
           </div>
@@ -501,7 +523,7 @@ export function AdminSettingsClient({
               required
               value={tHandle}
               onChange={(e) => setTHandle(e.target.value)}
-              placeholder="Contoh: @genbi_ump"
+              placeholder="Contoh: @genbi_kampus"
               className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
             />
           </div>
@@ -514,7 +536,7 @@ export function AdminSettingsClient({
               type="url"
               value={tUrl}
               onChange={(e) => setTUrl(e.target.value)}
-              placeholder="https://instagram.com/genbi_ump"
+              placeholder="https://instagram.com/genbi_kampus"
               className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
             />
           </div>
@@ -580,6 +602,9 @@ export function AdminSettingsClient({
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                        {item.campus_id ? campusLabel(item.campus_id) : "Bersama (semua kampus)"}
+                      </span>
                       <span className="rounded-full bg-bi-navy/10 px-2.5 py-0.5 text-[11px] font-bold uppercase text-bi-navy">
                         {MEDSOS_PLATFORM_LABELS[item.platform] ?? item.platform}
                       </span>
@@ -621,6 +646,7 @@ export function AdminSettingsClient({
                     })()}
                   </div>
 
+                  {canManage(access, item.campus_id) && (
                   <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                     <button
                       type="button"
@@ -650,6 +676,7 @@ export function AdminSettingsClient({
                       <span>Hapus</span>
                     </button>
                   </div>
+                  )}
                 </article>
               );
             })

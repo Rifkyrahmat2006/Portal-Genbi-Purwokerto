@@ -21,14 +21,18 @@ import {
   type AdminEventRow,
 } from "@/components/admin/events/EventFormModal";
 import { EventAttendanceModal } from "@/components/admin/events/EventAttendanceModal";
+import { canManage, type CampusAccess } from "@/lib/campus-access";
+import { CampusBadge } from "@/components/shared/CampusSelect";
 import type { EventCategory } from "@/types/database";
 
 interface AdminEventsClientProps {
   initialEvents: AdminEventRow[];
+  access: CampusAccess;
 }
 
 export function AdminEventsClient({
   initialEvents,
+  access,
 }: AdminEventsClientProps) {
   const [events, setEvents] = useState<AdminEventRow[]>(initialEvents);
   const [searchQuery, setSearchQuery] = useState("");
@@ -158,6 +162,7 @@ export function AdminEventsClient({
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <CampusBadge campusId={ev.campus_id} />
                       <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-genbi-blue">
                         {EVENT_CATEGORY_LABELS[ev.category]}
                       </span>
@@ -228,6 +233,8 @@ export function AdminEventsClient({
                       <span>Kehadiran &amp; Excel</span>
                     </button>
 
+                    {canManage(access, ev.campus_id) && (
+                      <>
                     <button
                       type="button"
                       onClick={() => {
@@ -250,6 +257,8 @@ export function AdminEventsClient({
                       <Trash2 className="h-4 w-4" />
                       <span>Hapus</span>
                     </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </article>
@@ -261,6 +270,7 @@ export function AdminEventsClient({
       {formOpen && (
         <EventFormModal
           initialEvent={editingEvent}
+          access={access}
           onClose={() => {
             setFormOpen(false);
             setEditingEvent(null);

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { logout } from "@/server/actions/auth";
 import { PwaInstallPrompt } from "@/components/pwa/PwaInstallPrompt";
+import { getCampus } from "@/lib/campuses";
 import type { AccountStatus, UserRole } from "@/types/database";
 
 export interface MemberNavProfile {
@@ -28,6 +29,7 @@ export interface MemberNavProfile {
   avatar_url: string | null;
   role: UserRole;
   status: AccountStatus;
+  campus_id: string | null;
 }
 
 interface MemberNavShellProps {
@@ -58,6 +60,9 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 
+  const campus = getCampus(profile.campus_id);
+  const brandName = `GenBI ${campus?.shortName ?? "Purwokerto"}`;
+
   async function handleSignOut() {
     setSigningOut(true);
     try {
@@ -84,18 +89,16 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
                   className="h-full w-full object-contain"
                 />
               </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/icons/logo%20ump.png"
-                  alt="Logo UMP"
-                  className="h-full w-full object-contain"
-                />
-              </div>
+              {campus && (
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={campus.logo} alt={`Logo ${campus.shortName}`} className="h-full w-full object-contain" />
+                </div>
+              )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold text-bi-navy">
-                GenBI UMP
+                {brandName}
               </p>
               <p className="truncate text-[11px] font-medium text-slate-500">
                 KPwBI Purwokerto
@@ -209,18 +212,16 @@ export function MemberNavShell({ profile, children }: MemberNavShellProps) {
                     className="h-full w-full object-contain"
                   />
                 </div>
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/icons/logo%20ump.png"
-                    alt="Logo UMP"
-                    className="h-full w-full object-contain"
-                  />
-                </div>
+                {campus && (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={campus.logo} alt={`Logo ${campus.shortName}`} className="h-full w-full object-contain" />
+                  </div>
+                )}
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold leading-tight">
-                  GenBI UMP
+                  {brandName}
                 </p>
                 <p className="truncate text-[11px] text-slate-200">
                   {profile.full_name}

@@ -303,7 +303,7 @@ export function MemberProfileClient({
               Skor Anda: {totalScore.toFixed(1)} / 100 — {predicate.label}
             </h2>
             <p className="mt-1 text-xs text-blue-100">
-              Cetak atau simpan rapor resmi GenBI Komisariat UMP dalam format A4
+              Cetak atau simpan rapor resmi GenBI dalam format A4
               PDF dengan rincian kehadiran, medsos, prestasi, dan pengesahan.
             </p>
           </div>

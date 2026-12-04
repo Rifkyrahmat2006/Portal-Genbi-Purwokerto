@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { attendances, eventTargets, events } from "@/db/schema";
+import { visibleTo } from "@/server/scope";
 import { requireMember } from "@/server/session";
 import { MemberAbsensiClient } from "@/components/attendance/MemberAbsensiClient";
 import type { AttendanceHistoryItem } from "@/components/attendance/AttendanceHistoryList";
@@ -25,7 +26,7 @@ async function AbsensiContentLoader() {
       .where(eq(attendances.user_id, actor.id))
       .orderBy(desc(attendances.checked_in_at)),
     actor.status === "active"
-      ? db().select().from(events).orderBy(desc(events.start_time)).limit(50)
+      ? db().select().from(events).where(visibleTo(events.campus_id, actor)).orderBy(desc(events.start_time)).limit(50)
       : [],
     db().select().from(eventTargets).where(eq(eventTargets.user_id, actor.id)),
   ]);

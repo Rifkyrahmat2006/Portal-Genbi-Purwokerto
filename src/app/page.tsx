@@ -11,10 +11,10 @@ export default function Home() {
             </div>
             <div>
               <p className="text-base font-bold leading-tight tracking-tight">
-                Portal GenBI UMP
+                Portal GenBI Purwokerto
               </p>
               <p className="text-xs text-slate-200">
-                Komisariat UMP · KPwBI Purwokerto
+                UMP · UIN Saizu · Unsoed
               </p>
             </div>
           </div>
@@ -28,16 +28,16 @@ export default function Home() {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="inline-flex items-center gap-2 rounded-full bg-bi-navy/10 px-3 py-1 text-xs font-semibold text-bi-navy">
             <ShieldCheck className="h-4 w-4 text-genbi-blue" />
-            Fondasi Sistem Informasi &amp; Absensi GenBI UMP
+            Fondasi Sistem Informasi &amp; Absensi GenBI Purwokerto
           </div>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-bi-navy sm:text-3xl">
-            Selamat Datang di Portal GenBI UMP
+            Selamat Datang di Portal GenBI Purwokerto
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
             Aplikasi terpusat berbasis Progressive Web App (PWA) untuk absensi
             kegiatan, laporan media sosial bulanan, pendataan prestasi,
             kesibukan, serta rapor evaluasi keaktifan penerima Beasiswa Bank
-            Indonesia Universitas Muhammadiyah Purwokerto.
+            Indonesia di Purwokerto.
           </p>
         </section>
 

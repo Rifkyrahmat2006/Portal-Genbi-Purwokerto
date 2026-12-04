@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getActiveScoringConfig, getMemberScores } from "@/server/services/scores";
+import { CampusFilter, type SearchParams } from "@/components/shared/CampusFilter";
+import { getCampusAccess } from "@/server/campus-access";
 import { requireAdminPage } from "@/server/session";
 import { AdminRaporClient } from "@/components/admin/rapor/AdminRaporClient";
 
@@ -9,20 +11,29 @@ export const metadata: Metadata = {
   title: "Rekap & Rapor Evaluasi",
 };
 
-async function AdminRaporLoader() {
+async function AdminRaporLoader({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireAdminPage();
-  const [scores, config] = await Promise.all([getMemberScores(), getActiveScoringConfig()]);
+  const actor = await requireAdminPage();
+  const access = await getCampusAccess(actor, (await searchParams).kampus);
+  const [scores, config] = await Promise.all([
+    getMemberScores(access.scope),
+    getActiveScoringConfig(access.scope),
+  ]);
 
   return (
+    <>
+      {access.isPusat && <CampusFilter basePath="/admin/rapor" selected={access.scope} />}
     <AdminRaporClient
       scores={scores}
       periodName={config?.period_name ?? "2026/2027"}
+      divisions={access.divisionsByCampus[access.scope ?? ""]}
+      key={access.scope ?? "semua"}
     />
+    </>
   );
 }
 
-export default function AdminRaporPage() {
+export default function AdminRaporPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={
@@ -33,7 +44,7 @@ export default function AdminRaporPage() {
         </div>
       }
     >
-      <AdminRaporLoader />
+      <AdminRaporLoader searchParams={searchParams} />
     </Suspense>
   );
 }

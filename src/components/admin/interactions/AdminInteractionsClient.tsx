@@ -24,7 +24,8 @@ import { createPoll,
   saveAnnouncement,
   setAnnouncementPinned,
   setPollActive } from "@/server/actions/admin";
-import { umpAcademicData } from "@/lib/auth-helpers";
+import { canManage, type CampusAccess } from "@/lib/campus-access";
+import { CampusBadge, CampusSelect } from "@/components/shared/CampusSelect";
 import {
   formatWibDateTime,
   fromJakartaDatetimeLocal,
@@ -44,6 +45,7 @@ interface AdminInteractionsClientProps {
   initialPolls: Tables<"polls">[];
   initialOptions: Tables<"poll_options">[];
   initialVotes: VoteMini[];
+  access: CampusAccess;
 }
 
 export function AdminInteractionsClient({
@@ -52,7 +54,10 @@ export function AdminInteractionsClient({
   initialPolls,
   initialOptions,
   initialVotes,
+  access,
 }: AdminInteractionsClientProps) {
+  const [annCampus, setAnnCampus] = useState<string>(access.scope ?? "");
+  const [pollCampus, setPollCampus] = useState<string>(access.scope ?? "");
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"pengumuman" | "polling">(
     "pengumuman"
@@ -128,6 +133,7 @@ export function AdminInteractionsClient({
 
   function startEditAnn(item: Tables<"announcements">) {
     setEditingAnnId(item.id);
+    setAnnCampus(item.campus_id ?? "");
     setAnnTitle(item.title);
     setAnnContent(item.content);
     setAnnPinned(item.is_pinned);
@@ -161,6 +167,7 @@ export function AdminInteractionsClient({
     setAnnSaving(true);
     try {
       const payload = {
+        campus_id: annCampus || null,
         title: annTitle.trim(),
         content: annContent.trim(),
         is_pinned: annPinned,
@@ -290,6 +297,7 @@ export function AdminInteractionsClient({
     try {
       const { poll: createdPoll, options: insertedOptions } = await unwrap(
         createPoll({
+          campus_id: pollCampus || null,
           title: pollTitle.trim(),
           description: pollDescription.trim(),
           target_type: pollTargetType,
@@ -443,6 +451,18 @@ export function AdminInteractionsClient({
             onSubmit={(e) => void handleSaveAnnouncement(e)}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
           >
+            {access.isPusat && (
+              <div className="mb-4">
+                <CampusSelect
+                  value={annCampus}
+                  disabled={Boolean(editingAnnId)}
+                  onChange={(next) => {
+                    setAnnCampus(next);
+                    setAnnDivisions([]);
+                  }}
+                />
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-bold text-bi-navy">
                 <Plus className="h-4 w-4 text-genbi-blue" />
@@ -473,7 +493,7 @@ export function AdminInteractionsClient({
                   required
                   value={annTitle}
                   onChange={(e) => setAnnTitle(e.target.value)}
-                  placeholder="Contoh: Jadwal Rapat Koordinasi Komisariat GenBI UMP"
+                  placeholder="Contoh: Jadwal Rapat Koordinasi Komisariat"
                   className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
                 />
               </div>
@@ -558,11 +578,11 @@ export function AdminInteractionsClient({
 
                 {annTargetType === "division" && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {umpAcademicData.divisi_genbi.map((div) => {
-                      const checked = annDivisions.includes(div.nama);
+                    {access.divisionsByCampus[annCampus].map((name) => {
+                      const checked = annDivisions.includes(name);
                       return (
                         <label
-                          key={div.kode}
+                          key={name}
                           className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                             checked
                               ? "border-bi-navy bg-bi-navy text-white"
@@ -576,12 +596,12 @@ export function AdminInteractionsClient({
                               toggleDivision(
                                 annDivisions,
                                 setAnnDivisions,
-                                div.nama
+                                name
                               )
                             }
                             className="sr-only"
                           />
-                          <span>{div.nama}</span>
+                          <span>{name}</span>
                         </label>
                       );
                     })}
@@ -633,6 +653,7 @@ export function AdminInteractionsClient({
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <CampusBadge campusId={item.campus_id} />
                           {item.is_pinned && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-genbi-gold px-2.5 py-0.5 text-[11px] font-bold text-bi-navy">
                               <Pin className="h-3 w-3" />
@@ -687,6 +708,8 @@ export function AdminInteractionsClient({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                        {canManage(access, item.campus_id) && (
+                          <>
                         <button
                           type="button"
                           disabled={isBusy}
@@ -723,6 +746,8 @@ export function AdminInteractionsClient({
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>Hapus</span>
                         </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -740,6 +765,17 @@ export function AdminInteractionsClient({
             onSubmit={(e) => void handleCreatePoll(e)}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
           >
+            {access.isPusat && (
+              <div className="mb-4">
+                <CampusSelect
+                  value={pollCampus}
+                  onChange={(next) => {
+                    setPollCampus(next);
+                    setPollDivisions([]);
+                  }}
+                />
+              </div>
+            )}
             <h2 className="flex items-center gap-2 text-base font-bold text-bi-navy">
               <Plus className="h-4 w-4 text-genbi-blue" />
               <span>Buat Polling / Voting Baru</span>
@@ -755,7 +791,7 @@ export function AdminInteractionsClient({
                   required
                   value={pollTitle}
                   onChange={(e) => setPollTitle(e.target.value)}
-                  placeholder="Contoh: Pemilihan Jadwal Rapat Pleno GenBI UMP"
+                  placeholder="Contoh: Pemilihan Jadwal Rapat Pleno"
                   className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-genbi-blue"
                 />
               </div>
@@ -879,11 +915,11 @@ export function AdminInteractionsClient({
 
                 {pollTargetType === "division" && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {umpAcademicData.divisi_genbi.map((div) => {
-                      const checked = pollDivisions.includes(div.nama);
+                    {access.divisionsByCampus[pollCampus].map((name) => {
+                      const checked = pollDivisions.includes(name);
                       return (
                         <label
-                          key={div.kode}
+                          key={name}
                           className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                             checked
                               ? "border-bi-navy bg-bi-navy text-white"
@@ -897,12 +933,12 @@ export function AdminInteractionsClient({
                               toggleDivision(
                                 pollDivisions,
                                 setPollDivisions,
-                                div.nama
+                                name
                               )
                             }
                             className="sr-only"
                           />
-                          <span>{div.nama}</span>
+                          <span>{name}</span>
                         </label>
                       );
                     })}
@@ -950,6 +986,7 @@ export function AdminInteractionsClient({
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <CampusBadge campusId={poll.campus_id} />
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               isOpen
@@ -979,6 +1016,8 @@ export function AdminInteractionsClient({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                        {canManage(access, poll.campus_id) && (
+                          <>
                         <button
                           type="button"
                           disabled={isBusy}
@@ -1006,6 +1045,8 @@ export function AdminInteractionsClient({
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>Hapus</span>
                         </button>
+                          </>
+                        )}
                       </div>
                     </div>
 

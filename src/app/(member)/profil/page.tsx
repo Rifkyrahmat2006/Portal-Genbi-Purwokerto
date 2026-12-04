@@ -18,7 +18,7 @@ async function ProfileContentLoader() {
 
   const [[profile], scores] = await Promise.all([
     db().select().from(profiles).where(eq(profiles.id, actor.id)).limit(1),
-    actor.status === "active" ? getMemberScores() : [],
+    actor.status === "active" ? getMemberScores(actor.campus_id) : [],
   ]);
   const scoreRow = scores.find((score) => score.user_id === actor.id);
 

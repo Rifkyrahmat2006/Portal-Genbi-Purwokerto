@@ -1,9 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { medsosTargets, scoringConfigs } from "@/db/schema";
+import { CampusFilter, type SearchParams } from "@/components/shared/CampusFilter";
+import { getCampusAccess } from "@/server/campus-access";
+import { ownedOrJoint } from "@/server/scope";
 import { requireSuperAdminPage } from "@/server/session";
 import { AdminSettingsClient } from "@/components/admin/settings/AdminSettingsClient";
 
@@ -11,24 +14,34 @@ export const metadata: Metadata = {
   title: "Pengaturan Super Admin",
 };
 
-async function AdminSettingsLoader() {
+async function AdminSettingsLoader({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireSuperAdminPage();
+  const actor = await requireSuperAdminPage();
+  const requested = (await searchParams).kampus;
+  const access = await getCampusAccess(actor, requested);
+  // Pengaturan selalu untuk satu kampus
+  const campusId = access.scope ?? "ump";
 
   const [configRows, targetRows] = await Promise.all([
-    db().select().from(scoringConfigs).orderBy(desc(scoringConfigs.is_active), desc(scoringConfigs.created_at)),
-    db().select().from(medsosTargets).orderBy(asc(medsosTargets.created_at)),
+    db().select().from(scoringConfigs).where(eq(scoringConfigs.campus_id, campusId)).orderBy(desc(scoringConfigs.is_active), desc(scoringConfigs.created_at)),
+    db().select().from(medsosTargets).where(ownedOrJoint(medsosTargets.campus_id, actor, campusId)).orderBy(asc(medsosTargets.created_at)),
   ]);
 
   return (
+    <>
+      {access.isPusat && <CampusFilter basePath="/admin/pengaturan" selected={campusId} allLabel={null} />}
     <AdminSettingsClient
       initialConfig={configRows[0] ?? null}
       initialTargets={targetRows}
+      access={access}
+      campusId={campusId}
+      key={campusId}
     />
+    </>
   );
 }
 
-export default function AdminPengaturanPage() {
+export default function AdminPengaturanPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={
@@ -39,7 +52,7 @@ export default function AdminPengaturanPage() {
         </div>
       }
     >
-      <AdminSettingsLoader />
+      <AdminSettingsLoader searchParams={searchParams} />
     </Suspense>
   );
 }
