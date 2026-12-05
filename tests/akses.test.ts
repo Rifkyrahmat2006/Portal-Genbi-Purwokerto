@@ -406,6 +406,33 @@ describe("multi-kampus", () => {
     assert.ok(data.members.length > 0 && data.members.every((m) => m.nim.startsWith("3")));
   });
 
+  it("akun pusat tambahan hanya diangkat dan dicabut pusat dengan PIN", async () => {
+    await db()
+      .update(credentials)
+      .set({ password_hash: await hashPassword("pin-pusat-aman") })
+      .where(eq(credentials.user_id, pusat.id));
+    const calon = await makeActor("1000090", "member", "active");
+    const grant = (actor: Actor, memberId: string, currentPin = "pin-pusat-aman") =>
+      auth.grantPusat(actor, { memberId, currentPin });
+
+    await assert.rejects(grant(ketuaUnsoed, calon.id), /pusat/);
+    await assert.rejects(grant(pusat, calon.id, "salah-pin"), /tidak sesuai/);
+    await assert.rejects(grant(pusat, nonaktif.id), /aktif/);
+    const diangkat = await grant(pusat, calon.id);
+    assert.deepEqual([diangkat.role, diangkat.campus_id], ["super_admin", null]);
+    await assert.rejects(grant(pusat, calon.id), /sudah/);
+    await assert.rejects(auth.setMemberRole(pusat, { memberId: calon.id, role: "member" }), /Cabut Pusat/);
+
+    const revoke = (memberId: string) =>
+      auth.revokePusat(pusat, { memberId, campusId: "unsoed", currentPin: "pin-pusat-aman" });
+    await assert.rejects(revoke(pusat.id), /sendiri/);
+    await assert.rejects(revoke(ketuaUnsoed.id), /bukan akun pusat/);
+    const dicabut = await revoke(calon.id);
+    assert.deepEqual([dicabut.role, dicabut.campus_id], ["member", "unsoed"]);
+    // Dihapus agar tidak mengubah hitungan anggota pada tes berikutnya
+    await db().delete(profiles).where(eq(profiles.id, calon.id));
+  });
+
   it("presensi manual hanya oleh Ketua kampusnya atau pusat", async () => {
     const event = await admin.saveEvent(pusat, null, eventInput({ campus_id: null }));
     const mark = (actor: Actor, userId: string, extra = {}) =>

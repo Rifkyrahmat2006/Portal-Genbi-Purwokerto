@@ -63,6 +63,14 @@ export async function setCampusEmail(memberId: unknown, email: unknown) {
   return runAction((actor) => auth.setCampusEmail(actor, memberId, email));
 }
 
+export async function grantPusat(input: unknown) {
+  return runAction((actor) => auth.grantPusat(actor, input));
+}
+
+export async function revokePusat(input: unknown) {
+  return runAction((actor) => auth.revokePusat(actor, input));
+}
+
 export async function changeOwnEmail(input: unknown) {
   return runAction((actor) => auth.changeOwnEmail(actor, input));
 }

@@ -29,6 +29,7 @@ import {
 import { SafeAppError, toSafeErrorMessage } from "@/lib/security-helpers";
 import type { AccountStatus, Tables, UserRole } from "@/types/database";
 import { Toast } from "@/components/shared/Toast";
+import { PusatAccessModal } from "@/components/admin/members/PusatAccessModal";
 
 interface AdminMembersClientProps {
   initialMembers: Tables<"profiles">[];
@@ -79,6 +80,22 @@ export function AdminMembersClient({
   // Pusat mengganti emailnya sendiri lewat Profil (dengan PIN)
   const canChangeEmail = (member: Tables<"profiles">) =>
     canTouch(member) && !(access.isPusat && member.id === currentAdminId);
+
+  const [pusatTarget, setPusatTarget] = useState<Tables<"profiles"> | null>(null);
+  const isPusatAccount = (member: Tables<"profiles">) => member.role === "super_admin" && member.campus_id === null;
+
+  /** Tombol angkat/cabut akun pusat; hanya untuk pusat dan bukan akun sendiri. */
+  const pusatButton = (member: Tables<"profiles">) =>
+    access.isPusat && member.id !== currentAdminId && (isPusatAccount(member) || member.status === "active") ? (
+      <button
+        type="button"
+        disabled={busyMemberId === member.id}
+        onClick={() => setPusatTarget(member)}
+        className="min-h-[32px] text-xs font-semibold text-amber-800 hover:underline disabled:opacity-60"
+      >
+        {isPusatAccount(member) ? "Cabut Pusat" : "Jadikan Pusat"}
+      </button>
+    ) : null;
 
   async function handleChangeEmail(member: Tables<"profiles">) {
     const next = window.prompt(`Email kampus untuk ${member.full_name}`, member.campus_email ?? "");
@@ -424,7 +441,7 @@ export function AdminMembersClient({
                         {member.batch_year}
                       </p>
                       <p className="flex flex-wrap items-center gap-2 break-all text-xs font-medium text-slate-700">
-                        {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                        {access.isPusat && <CampusBadge campusId={member.campus_id} emptyLabel="Pusat" />}
                         {member.campus_email ?? "Email kampus belum diisi"}
                       </p>
                       <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-500">
@@ -560,7 +577,7 @@ export function AdminMembersClient({
                         Divisi {member.division}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                        {access.isPusat && <CampusBadge campusId={member.campus_id} emptyLabel="Pusat" />}
                         <span className="break-all">{member.campus_email ?? "Email kampus belum diisi"}</span>
                         {canChangeEmail(member) && (
                           <button
@@ -572,13 +589,14 @@ export function AdminMembersClient({
                             Ubah email
                           </button>
                         )}
+                        {pusatButton(member)}
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
                         {isSuperAdmin ? (
                           <select
                             value={member.role}
-                            disabled={isBusy || isSelf || !canTouch(member)}
+                            disabled={isBusy || isSelf || !canTouch(member) || isPusatAccount(member)}
                             onChange={(e) =>
                               void handleChangeRole(
                                 member,
@@ -591,7 +609,7 @@ export function AdminMembersClient({
                             <option value="member">Anggota</option>
                             <option value="admin">Admin / Pengurus</option>
                             {(access.isPusat || member.role === "super_admin") && (
-                              <option value="super_admin">Ketua (Super Admin)</option>
+                              <option value="super_admin">{isPusatAccount(member) ? "Pusat (Super Admin)" : "Ketua (Super Admin)"}</option>
                             )}
                           </select>
                         ) : (
@@ -682,7 +700,7 @@ export function AdminMembersClient({
                               {member.campus_email ?? "Email kampus belum diisi"}
                             </p>
                             <div className="flex flex-wrap items-center gap-2">
-                              {access.isPusat && <CampusBadge campusId={member.campus_id} />}
+                              {access.isPusat && <CampusBadge campusId={member.campus_id} emptyLabel="Pusat" />}
                               {canChangeEmail(member) && (
                                 <button
                                   type="button"
@@ -693,6 +711,7 @@ export function AdminMembersClient({
                                   Ubah email
                                 </button>
                               )}
+                              {pusatButton(member)}
                             </div>
                             {waUrl && member.whatsapp && (
                               <a
@@ -723,7 +742,7 @@ export function AdminMembersClient({
                             {isSuperAdmin ? (
                               <select
                                 value={member.role}
-                                disabled={isBusy || isSelf || !canTouch(member)}
+                                disabled={isBusy || isSelf || !canTouch(member) || isPusatAccount(member)}
                                 onChange={(e) =>
                                   void handleChangeRole(
                                     member,
@@ -736,7 +755,7 @@ export function AdminMembersClient({
                                 <option value="member">Anggota</option>
                                 <option value="admin">Admin / Pengurus</option>
                                 {(access.isPusat || member.role === "super_admin") && (
-                              <option value="super_admin">Ketua (Super Admin)</option>
+                              <option value="super_admin">{isPusatAccount(member) ? "Pusat (Super Admin)" : "Ketua (Super Admin)"}</option>
                             )}
                               </select>
                             ) : (
@@ -812,6 +831,19 @@ export function AdminMembersClient({
             </>
           )}
         </section>
+      )}
+
+      {pusatTarget && (
+        <PusatAccessModal
+          member={pusatTarget}
+          onClose={() => setPusatTarget(null)}
+          onSaved={(saved, text) => {
+            setMembers((prev) => prev.map((m) => (m.id === saved.id ? saved : m)));
+            setPusatTarget(null);
+            setFeedback({ type: "success", text });
+            router.refresh();
+          }}
+        />
       )}
 
       {resetTarget && isSuperAdmin && (

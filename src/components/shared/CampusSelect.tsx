@@ -34,11 +34,11 @@ export function CampusSelect({
   );
 }
 
-export function CampusBadge({ campusId }: { campusId: string | null }) {
+export function CampusBadge({ campusId, emptyLabel = "Gabungan" }: { campusId: string | null; emptyLabel?: string }) {
   const campus = CAMPUSES.find((c) => c.id === campusId);
   return (
     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-      {campus?.shortName ?? "Gabungan"}
+      {campus?.shortName ?? emptyLabel}
     </span>
   );
 }

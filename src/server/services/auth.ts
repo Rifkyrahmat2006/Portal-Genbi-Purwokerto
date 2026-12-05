@@ -193,20 +193,59 @@ async function writeEmail(userId: string, previous: string | null, email: string
   }
 }
 
+/** Meminta ulang PIN pelaku sebelum tindakan yang sangat berpengaruh. */
+async function confirmPin(actor: Actor, pin: string) {
+  const key = `pin:${actor.id}`;
+  await consumeRateLimit(key, 8, WINDOW);
+  const [row] = await db().select().from(credentials).where(eq(credentials.user_id, actor.id)).limit(1);
+  if (!row || !(await verifyPassword(pin, row.password_hash))) {
+    throw new SafeAppError("PIN / Password saat ini tidak sesuai.");
+  }
+  await clearRateLimit(key);
+}
+
+const currentPin = z.string().min(1).max(72);
+
+/** Mengangkat akun pusat baru. Pelaku tidak bisa mengubah dirinya, jadi selalu tersisa satu akun pusat. */
+export async function grantPusat(actor: Actor, input: unknown) {
+  assertPusat(actor);
+  const data = parse(z.object({ memberId: uuidStringSchema, currentPin }), input);
+  const member = await findMember(data.memberId);
+  if (member.role === "super_admin" && member.campus_id === null) {
+    throw new SafeAppError("Akun ini sudah menjadi akun pusat.");
+  }
+  if (member.status !== "active") throw new SafeAppError("Hanya akun aktif yang dapat dijadikan akun pusat.");
+  await confirmPin(actor, data.currentPin);
+  await db().update(profiles).set({ role: "super_admin", campus_id: null }).where(eq(profiles.id, member.id));
+  await notify([member.id], {
+    title: "Anda sekarang akun pusat",
+    body: `${actor.full_name} memberi Anda akses untuk mengelola semua kampus.`,
+    url: "/admin",
+    key: `pusat:${member.id}:${Date.now()}`,
+  });
+  return findMember(member.id);
+}
+
+export async function revokePusat(actor: Actor, input: unknown) {
+  assertPusat(actor);
+  const data = parse(z.object({ memberId: uuidStringSchema, campusId: campusIdSchema, currentPin }), input);
+  if (data.memberId === actor.id) throw new SafeAppError("Anda tidak dapat mencabut akses pusat akun sendiri.");
+  const member = await findMember(data.memberId);
+  if (member.role !== "super_admin" || member.campus_id !== null) {
+    throw new SafeAppError("Akun ini bukan akun pusat.");
+  }
+  await confirmPin(actor, data.currentPin);
+  await db().update(profiles).set({ role: "member", campus_id: data.campusId }).where(eq(profiles.id, member.id));
+  return findMember(member.id);
+}
+
 /** Hanya akun pusat yang boleh mengganti email sendiri, dan harus dikonfirmasi dengan PIN. */
 export async function changeOwnEmail(actor: Actor, input: unknown) {
   assertPusat(actor);
-  const data = parse(z.object({ currentPin: z.string().min(1).max(72), email: campusEmailSchema }), input);
-  const key = `pin:${actor.id}`;
-  await consumeRateLimit(key, 8, WINDOW);
-
-  const [row] = await db().select().from(credentials).where(eq(credentials.user_id, actor.id)).limit(1);
-  if (!row || !(await verifyPassword(data.currentPin, row.password_hash))) {
-    throw new SafeAppError("PIN / Password saat ini tidak sesuai.");
-  }
+  const data = parse(z.object({ currentPin, email: campusEmailSchema }), input);
+  await confirmPin(actor, data.currentPin);
   const member = await findMember(actor.id);
   await writeEmail(actor.id, member.campus_email, data.email);
-  await clearRateLimit(key);
   return { email: data.email };
 }
 
@@ -250,7 +289,11 @@ export async function setMemberRole(actor: Actor, input: unknown) {
   if (data.memberId === actor.id && data.role !== "super_admin") {
     throw new SafeAppError("Anda tidak dapat menurunkan role Super Admin milik akun Anda sendiri.");
   }
-  await findManageableMember(actor, data.memberId);
+  const target = await findManageableMember(actor, data.memberId);
+  // Akun pusat tanpa kampus: menurunkannya lewat pilihan peran akan meninggalkan akun tanpa kampus
+  if (target.role === "super_admin" && target.campus_id === null) {
+    throw new SafeAppError("Gunakan tombol Cabut Pusat untuk akun pusat.");
+  }
   // Menetapkan ketua komisariat adalah wewenang pusat
   if (data.role === "super_admin") assertPusat(actor);
   await db().update(profiles).set({ role: data.role }).where(eq(profiles.id, data.memberId));

@@ -62,6 +62,9 @@ Anggota masuk dengan **NIM atau email kampus** ditambah PIN. Login Google opsion
 Akun pusat mengganti emailnya sendiri lewat **Profil → Email Akun** (dikonfirmasi PIN, boleh email apa pun).
 Email akun lain diubah admin kampus atau pusat lewat **Data Anggota**.
 
+Akun pusat boleh lebih dari satu: **Admin → Data Anggota → Jadikan Pusat** / **Cabut Pusat** (hanya oleh pusat,
+dikonfirmasi PIN, tidak bisa untuk akun sendiri).
+
 Bila GPS anggota bermasalah, Ketua (untuk kampusnya) atau akun pusat bisa mencatat kehadiran lewat
 **Admin → Kegiatan → daftar kehadiran → Tandai Hadir**. Alasan wajib diisi dan nama pencatat disimpan.
 
