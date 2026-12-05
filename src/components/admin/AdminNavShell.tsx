@@ -68,7 +68,7 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
     }
   }
 
-  function renderNavLinks(onNavigate?: () => void) {
+  function renderNavLinks(onNavigate?: () => void, beforeBack?: React.ReactNode) {
     const items = isSuperAdmin
       ? [...ADMIN_NAV_ITEMS, { href: "/admin/kampus", label: "Kelola Kampus", icon: School, exact: false }]
       : ADMIN_NAV_ITEMS;
@@ -111,6 +111,8 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
             <span>Pengaturan Skoring</span>
           </Link>
         )}
+
+        {beforeBack}
 
         <div className="pt-3">
           <Link
@@ -174,11 +176,13 @@ export function AdminNavShell({ profile, children }: AdminNavShellProps) {
           aria-label="Navigasi Panel Admin"
           className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
         >
-          {renderNavLinks()}
-          <NotificationBell
-            label="Notifikasi"
-            className="flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
-          />
+          {renderNavLinks(
+            undefined,
+            <NotificationBell
+              label="Notifikasi"
+              className="flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-bi-navy [&>svg]:h-4 [&>svg]:w-4"
+            />
+          )}
         </nav>
 
         <div className="border-t border-slate-100 p-3">
