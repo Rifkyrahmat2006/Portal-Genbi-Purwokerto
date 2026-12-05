@@ -8,7 +8,8 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import { getEventAttendanceData, markPresent } from "@/server/actions/admin";
+import { getEventAttendanceData } from "@/server/actions/admin";
+import { MarkPresentDialog, type MarkedAttendance } from "@/components/admin/events/MarkPresentDialog";
 import { Toast } from "@/components/shared/Toast";
 import type { CampusAccess } from "@/lib/campus-access";
 import { getProofUrl } from "@/lib/image-upload";
@@ -78,7 +79,7 @@ export function EventAttendanceModal({
   access,
   onClose,
 }: EventAttendanceModalProps) {
-  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [markTarget, setMarkTarget] = useState<MemberAttendanceRecord | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   // Diambil sekali saat dibuka; server tetap memeriksa waktunya
   const [started] = useState(() => Date.parse(event.start_time) <= Date.now());
@@ -183,38 +184,23 @@ export function EventAttendanceModal({
     return records.filter((r) => r.status === filter);
   }, [filter, records]);
 
-  async function handleMarkPresent(row: MemberAttendanceRecord) {
-    const reason = window.prompt(`Tandai ${row.full_name} HADIR secara manual.\nTulis alasannya:`, "");
-    if (!reason?.trim()) return;
-    setBusyUserId(row.user_id);
-    setFeedback(null);
-    try {
-      const result = await markPresent({ eventId: event.id, userId: row.user_id, reason });
-      if (!result.ok) {
-        setFeedback({ type: "error", text: result.error });
-        return;
-      }
-      const saved = result.data;
-      setRecords((prev) =>
-        prev.map((item) =>
-          item.user_id === row.user_id
-            ? {
-                ...item,
-                status: saved.status,
-                method: saved.method,
-                verification_status: saved.verification_status,
-                checked_in_at: saved.checked_in_at,
-                admin_notes: saved.admin_notes,
-              }
-            : item
-        )
-      );
-      setFeedback({ type: "success", text: `${row.full_name} dicatat hadir.` });
-    } catch {
-      setFeedback({ type: "error", text: "Terjadi gangguan jaringan. Silakan coba lagi." });
-    } finally {
-      setBusyUserId(null);
-    }
+  function handleMarked(row: MemberAttendanceRecord, saved: MarkedAttendance) {
+    setRecords((prev) =>
+      prev.map((item) =>
+        item.user_id === row.user_id
+          ? {
+              ...item,
+              status: saved.status,
+              method: saved.method,
+              verification_status: saved.verification_status,
+              checked_in_at: saved.checked_in_at,
+              admin_notes: saved.admin_notes,
+            }
+          : item
+      )
+    );
+    setMarkTarget(null);
+    setFeedback({ type: "success", text: `${row.full_name} dicatat hadir.` });
   }
 
   function handleExportExcel() {
@@ -363,11 +349,10 @@ export function EventAttendanceModal({
                           {canMark(row) && (
                             <button
                               type="button"
-                              disabled={busyUserId !== null}
-                              onClick={() => void handleMarkPresent(row)}
+                              onClick={() => setMarkTarget(row)}
                               className="mt-1.5 inline-flex min-h-[36px] items-center whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
                             >
-                              {busyUserId === row.user_id ? "Menyimpan..." : "Tandai Hadir"}
+                              Tandai Hadir
                             </button>
                           )}
                         </td>
@@ -439,6 +424,14 @@ export function EventAttendanceModal({
         </div>
       </div>
       {feedback && <Toast type={feedback.type} message={feedback.text} onClose={() => setFeedback(null)} />}
+      {markTarget && (
+        <MarkPresentDialog
+          eventId={event.id}
+          member={markTarget}
+          onClose={() => setMarkTarget(null)}
+          onSaved={(saved) => handleMarked(markTarget, saved)}
+        />
+      )}
       <ProofPreviewModal
         title="Bukti Kehadiran"
         url={preview ? getProofUrl("attendance-proofs", preview) : null}
