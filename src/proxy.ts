@@ -19,6 +19,10 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute = pathname === "/login" || pathname === "/register";
   const isWaitingRoute = pathname === "/waiting-approval";
 
+  // Server Action di halaman ini tidak boleh dialihkan: jawabannya akan hilang, misalnya "Cek Status"
+  // tepat setelah akun disetujui. Setiap action memeriksa pelakunya sendiri.
+  if ((isAuthRoute || isWaitingRoute) && request.headers.has("next-action")) return NextResponse.next();
+
   if (!actor) return isAuthRoute ? NextResponse.next() : redirectTo("/login");
 
   if (actor.status === "pending" || actor.status === "rejected") {
