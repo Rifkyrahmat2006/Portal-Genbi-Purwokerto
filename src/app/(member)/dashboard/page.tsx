@@ -112,7 +112,6 @@ async function DashboardContent() {
     startOfTodayWib,
     endOfTodayWib,
   } = getJakartaDateContext();
-  const todayStartMs = Date.parse(startOfTodayWib);
   const todayEndMs = Date.parse(endOfTodayWib);
 
   // Data bersama (kegiatan, pengumuman, polling) hanya untuk akun aktif
@@ -209,21 +208,21 @@ async function DashboardContent() {
     );
   });
 
-  // Kegiatan hari ini (WIB) yang belum memiliki catatan absensi
+  // Kegiatan hari ini (WIB) yang belum diabsen dan belum berakhir; yang sedang dibuka lebih dulu
   const todayUnattendedEvents: TodayUnattendedEvent[] = targetedEvents
-    .filter((ev) => {
-      const overlapsToday =
-        Date.parse(ev.start_time) <= todayEndMs &&
-        Date.parse(ev.end_time) >= todayStartMs;
-      return overlapsToday && !attendanceByEventId.has(ev.id);
-    })
+    .filter(
+      (ev) =>
+        Date.parse(ev.start_time) <= todayEndMs && ev.end_time >= nowIso && !attendanceByEventId.has(ev.id)
+    )
     .map((ev) => ({
       id: ev.id,
       title: ev.title,
       location: ev.location,
       start_time: ev.start_time,
       end_time: ev.end_time,
-    }));
+      is_open: ev.start_time <= nowIso,
+    }))
+    .sort((a, b) => Number(b.is_open) - Number(a.is_open));
 
   // Agenda terdekat yang belum berakhir sekarang
   const upcomingEvents: UpcomingEventItem[] = targetedEvents

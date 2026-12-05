@@ -7,6 +7,8 @@ export interface TodayUnattendedEvent {
   location: string;
   start_time: string;
   end_time: string;
+  /** Sudah dimulai; selain itu baru akan dibuka hari ini. */
+  is_open: boolean;
 }
 
 export interface MedsosMonthlyStatus {
@@ -66,7 +68,7 @@ export function PriorityTasksCard({
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
-                ABSENSI SEDANG DIBUKA
+                {firstEvent.is_open ? "ABSENSI SEDANG DIBUKA" : `ABSENSI DIBUKA PUKUL ${formatWibTime(firstEvent.start_time)}`}
                 {todayEvents.length > 1
                   ? ` (+${todayEvents.length - 1} LAINNYA)`
                   : ""}
@@ -85,7 +87,7 @@ export function PriorityTasksCard({
             href={`/absensi?mode=selfie&event=${firstEvent.id}`}
             className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-bi-navy px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-genbi-blue"
           >
-            Absen Selfie
+            {firstEvent.is_open ? "Absen Selfie" : "Lihat"}
           </Link>
         </div>
       ) : (
@@ -102,7 +104,7 @@ export function PriorityTasksCard({
                 Tidak Ada Absensi Tertunda
               </p>
               <p className="mt-0.5 truncate text-xs text-slate-500">
-                Semua jadwal kegiatan hari ini telah Anda catat.
+                Tidak ada absensi yang sedang atau akan dibuka hari ini.
               </p>
             </div>
           </div>
