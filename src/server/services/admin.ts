@@ -195,6 +195,7 @@ export async function getEventAttendanceData(actor: Actor, eventId: unknown) {
         checked_in_at: attendances.checked_in_at,
         distance_meters: attendances.distance_meters,
         notes: attendances.notes,
+        admin_notes: attendances.admin_notes,
         proof_url: attendances.proof_url,
       })
       .from(attendances)

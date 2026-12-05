@@ -2,6 +2,7 @@
 
 import { runAction } from "../request";
 import * as admin from "../services/admin";
+import * as attendance from "../services/attendance";
 
 export async function verifyRecord(input: unknown) {
   return runAction((actor) => admin.verifyRecord(actor, input));
@@ -17,6 +18,10 @@ export async function deleteEvent(eventId: unknown) {
 
 export async function getEventAttendanceData(eventId: unknown) {
   return runAction((actor) => admin.getEventAttendanceData(actor, eventId));
+}
+
+export async function markPresent(input: unknown) {
+  return runAction((actor) => attendance.markPresent(actor, input));
 }
 
 export async function saveAnnouncement(announcementId: unknown, input: unknown) {

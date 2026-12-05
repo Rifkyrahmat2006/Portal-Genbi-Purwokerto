@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { attendances, eventTargets, events } from "@/db/schema";
+import { attendances, eventTargets, events, profiles } from "@/db/schema";
 import { formatWibDateLabel, formatWibDateTime, getEventHariHStatus } from "@/lib/event-helpers";
 import { calculateDistanceMeters } from "@/lib/geo-helpers";
 import { SafeAppError } from "@/lib/security-helpers";
 import { proofStoragePathSchema, sanitizedTextSchema, uuidStringSchema } from "@/lib/validation-schemas";
 import { isDuplicateError } from "../db-errors";
-import { canSeeCampus, type Actor } from "../guard";
+import { assertCampusAdmin, assertSuperAdmin, canSeeCampus, type Actor } from "../guard";
+import { notify } from "./notifications";
 import { assertOwnFile, removeFile } from "../storage";
 import { parse } from "./input";
 import { notifyValidationQueue } from "./queue-notice";
@@ -59,6 +60,18 @@ async function withProof<T>(actor: Actor, proofPath: string, work: () => Promise
   }
 }
 
+/** Apakah anggota termasuk sasaran kegiatan (semua, divisi tertentu, atau daftar khusus). */
+async function isParticipant(event: typeof events.$inferSelect, member: { id: string; division: string }) {
+  if (event.target_type === "division") return (event.target_divisions ?? []).includes(member.division);
+  if (event.target_type !== "specific") return true;
+  const [target] = await db()
+    .select()
+    .from(eventTargets)
+    .where(and(eq(eventTargets.event_id, event.id), eq(eventTargets.user_id, member.id)))
+    .limit(1);
+  return Boolean(target);
+}
+
 async function loadEligibleEvent(actor: Actor, eventId: string) {
   if (actor.status !== "active") {
     throw new HttpError("Akun Anda belum berstatus aktif untuk melakukan absensi.", 403);
@@ -66,16 +79,13 @@ async function loadEligibleEvent(actor: Actor, eventId: string) {
   const [event] = await db().select().from(events).where(eq(events.id, eventId)).limit(1);
   if (!event || !canSeeCampus(actor, event.campus_id)) throw new HttpError("Kegiatan tidak ditemukan.", 404);
 
-  if (event.target_type === "division" && !(event.target_divisions ?? []).includes(actor.division)) {
-    throw new HttpError("Kegiatan ini ditujukan khusus untuk divisi tertentu.", 403);
-  }
-  if (event.target_type === "specific") {
-    const [target] = await db()
-      .select()
-      .from(eventTargets)
-      .where(and(eq(eventTargets.event_id, event.id), eq(eventTargets.user_id, actor.id)))
-      .limit(1);
-    if (!target) throw new HttpError("Anda tidak termasuk peserta khusus kegiatan ini.", 403);
+  if (!(await isParticipant(event, actor))) {
+    throw new HttpError(
+      event.target_type === "division"
+        ? "Kegiatan ini ditujukan khusus untuk divisi tertentu."
+        : "Anda tidak termasuk peserta khusus kegiatan ini.",
+      403
+    );
   }
 
   const [existing] = await db()
@@ -213,4 +223,81 @@ export async function submitLeave(actor: Actor, input: unknown, now = new Date()
       attendance,
     };
   });
+}
+
+const manualSchema = z.object({
+  eventId: uuidStringSchema,
+  userId: uuidStringSchema,
+  reason: sanitizedTextSchema({
+    min: 5,
+    max: 500,
+    minMessage: "Alasan wajib diisi minimal 5 karakter.",
+    maxMessage: "Alasan maksimal 500 karakter.",
+  }),
+});
+
+/**
+ * Presensi manual oleh Ketua (untuk kampusnya) atau pusat, misalnya saat GPS anggota bermasalah.
+ * Nama pencatat, waktu, dan alasannya disimpan agar bisa ditelusuri.
+ */
+export async function markPresent(actor: Actor, input: unknown, now = new Date()) {
+  assertSuperAdmin(actor);
+  const data = parse(manualSchema, input);
+  if (data.userId === actor.id) throw new SafeAppError("Anda tidak dapat mencatat kehadiran sendiri.");
+
+  const [member] = await db().select().from(profiles).where(eq(profiles.id, data.userId)).limit(1);
+  if (!member) throw new SafeAppError("Data anggota tidak ditemukan.");
+  assertCampusAdmin(actor, member.campus_id);
+  if (member.status !== "active") throw new SafeAppError("Hanya anggota aktif yang bisa dicatat hadir.");
+
+  const [event] = await db().select().from(events).where(eq(events.id, data.eventId)).limit(1);
+  if (!event || !canSeeCampus(member, event.campus_id)) {
+    throw new SafeAppError("Kegiatan ini bukan untuk kampus anggota tersebut.");
+  }
+  if (now < new Date(event.start_time)) throw new SafeAppError("Kegiatan ini belum dimulai.");
+
+  const [existing] = await db()
+    .select()
+    .from(attendances)
+    .where(and(eq(attendances.event_id, event.id), eq(attendances.user_id, member.id)))
+    .limit(1);
+  if (existing?.status === "hadir" && existing.verification_status === "approved") {
+    throw new SafeAppError("Anggota ini sudah tercatat hadir.");
+  }
+  // Yang sudah punya catatan (izin/sakit) tetap boleh diubah walau tidak lagi masuk sasaran
+  if (!existing && !(await isParticipant(event, member))) {
+    throw new SafeAppError("Anggota ini bukan peserta kegiatan tersebut.");
+  }
+
+  const changes = {
+    status: "hadir" as const,
+    method: "manual" as const,
+    verification_status: "approved" as const,
+    verified_by: actor.id,
+    verified_at: now.toISOString(),
+    admin_notes: `Hadir manual oleh ${actor.full_name}: ${data.reason}`,
+  };
+  if (existing) {
+    await db().update(attendances).set(changes).where(eq(attendances.id, existing.id));
+  } else {
+    await insertAttendance(event, {
+      ...changes,
+      event_id: event.id,
+      user_id: member.id,
+      checked_in_at: now.toISOString(),
+    });
+  }
+  await notify([member.id], {
+    title: "Kehadiran dicatat",
+    body: `Anda dicatat hadir pada "${event.title}". Alasan: ${data.reason}`,
+    url: "/absensi",
+    key: `hadir-manual:${event.id}:${now.toISOString()}`,
+    silent: true,
+  });
+  const [row] = await db()
+    .select()
+    .from(attendances)
+    .where(and(eq(attendances.event_id, event.id), eq(attendances.user_id, member.id)))
+    .limit(1);
+  return row;
 }

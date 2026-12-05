@@ -3,6 +3,9 @@ import type { CampusId } from "@/lib/campuses";
 /** Konteks kampus yang dikirim server ke komponen admin. Hak akses tetap diperiksa server. */
 export interface CampusAccess {
   isPusat: boolean;
+  userId: string;
+  /** Ketua dan pusat boleh mencatat presensi manual. */
+  canMarkAttendance: boolean;
   /** Kampus akun sendiri; null untuk akun pusat. */
   ownCampusId: CampusId | null;
   /** Kampus yang sedang dilihat; null berarti semua. */

@@ -282,6 +282,7 @@ export function AdminEventsClient({
       {attendanceEvent && (
         <EventAttendanceModal
           event={attendanceEvent}
+          access={access}
           onClose={() => setAttendanceEvent(null)}
         />
       )}

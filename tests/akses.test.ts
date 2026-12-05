@@ -30,7 +30,7 @@ import { importGoogleAvatar } from "../src/server/services/google-avatar";
 import type { Actor } from "../src/server/guard";
 import { computeScores } from "../src/server/score-formula";
 import * as admin from "../src/server/services/admin";
-import { submitLeave, submitSelfie } from "../src/server/services/attendance";
+import { markPresent, submitLeave, submitSelfie } from "../src/server/services/attendance";
 import * as auth from "../src/server/services/auth";
 import * as member from "../src/server/services/member";
 import { getMemberScores } from "../src/server/services/scores";
@@ -404,6 +404,38 @@ describe("multi-kampus", () => {
     assert.equal((await submitSelfie(anggotaUnsoed, await body(joint.id))).attendance.status, "hadir");
     const data = await admin.getEventAttendanceData(adminUnsoed, joint.id);
     assert.ok(data.members.length > 0 && data.members.every((m) => m.nim.startsWith("3")));
+  });
+
+  it("presensi manual hanya oleh Ketua kampusnya atau pusat", async () => {
+    const event = await admin.saveEvent(pusat, null, eventInput({ campus_id: null }));
+    const mark = (actor: Actor, userId: string, extra = {}) =>
+      markPresent(actor, { eventId: event.id, userId, reason: "GPS tidak akurat", ...extra });
+
+    await assert.rejects(mark(adminUnsoed, anggotaUnsoed.id), /Super Admin/);
+    await assert.rejects(mark(anggotaUnsoed, anggotaUnsoed.id), /Super Admin/);
+    await assert.rejects(mark(ketuaUnsoed, anggota.id), /kewenangan/);
+    await assert.rejects(mark(ketuaUnsoed, ketuaUnsoed.id), /sendiri/);
+    await assert.rejects(mark(ketuaUnsoed, anggotaUnsoed.id, { reason: "ok" }), /Alasan/);
+
+    const row = await mark(ketuaUnsoed, anggotaUnsoed.id);
+    assert.deepEqual(
+      [row.status, row.method, row.verification_status, row.verified_by],
+      ["hadir", "manual", "approved", ketuaUnsoed.id]
+    );
+    assert.match(row.admin_notes ?? "", /GPS tidak akurat/);
+    await assert.rejects(mark(ketuaUnsoed, anggotaUnsoed.id), /sudah tercatat/);
+    assert.equal((await mark(pusat, ketuaUnsoed.id)).status, "hadir");
+
+    const later = await admin.saveEvent(
+      pusat,
+      null,
+      eventInput({
+        campus_id: null,
+        start_time: new Date(now + 3_600_000).toISOString(),
+        end_time: new Date(now + 7_200_000).toISOString(),
+      })
+    );
+    await assert.rejects(mark(ketuaUnsoed, anggotaUnsoed.id, { eventId: later.id }), /belum dimulai/);
   });
 
   it("email akun pusat hanya diganti pemiliknya lewat konfirmasi PIN", async () => {

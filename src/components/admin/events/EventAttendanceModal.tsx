@@ -8,7 +8,9 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import { getEventAttendanceData } from "@/server/actions/admin";
+import { getEventAttendanceData, markPresent } from "@/server/actions/admin";
+import { Toast } from "@/components/shared/Toast";
+import type { CampusAccess } from "@/lib/campus-access";
 import { getProofUrl } from "@/lib/image-upload";
 import { ProofPreviewModal } from "@/components/shared/ProofPreviewModal";
 import { formatWibDateRange, formatWibDateTime } from "@/lib/event-helpers";
@@ -21,6 +23,7 @@ import type {
 
 interface EventAttendanceModalProps {
   event: AdminEventRow;
+  access: CampusAccess;
   onClose: () => void;
 }
 
@@ -38,6 +41,7 @@ interface MemberAttendanceRecord {
   checked_in_at: string | null;
   distance_meters: number | null;
   notes: string | null;
+  admin_notes: string | null;
   proof_url: string | null;
 }
 
@@ -71,8 +75,18 @@ const STATUS_BADGE: Record<AttendanceStatus, { label: string; cls: string }> = {
 
 export function EventAttendanceModal({
   event,
+  access,
   onClose,
 }: EventAttendanceModalProps) {
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // Diambil sekali saat dibuka; server tetap memeriksa waktunya
+  const [started] = useState(() => Date.parse(event.start_time) <= Date.now());
+  const canMark = (row: MemberAttendanceRecord) =>
+    access.canMarkAttendance &&
+    started &&
+    row.user_id !== access.userId &&
+    !(row.status === "hadir" && row.verification_status === "approved");
   const [records, setRecords] = useState<MemberAttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -130,6 +144,7 @@ export function EventAttendanceModal({
             checked_in_at: att ? att.checked_in_at : null,
             distance_meters: att ? att.distance_meters : null,
             notes: att ? att.notes : null,
+            admin_notes: att ? att.admin_notes : null,
             proof_url: att ? att.proof_url : null,
           };
         });
@@ -168,6 +183,40 @@ export function EventAttendanceModal({
     return records.filter((r) => r.status === filter);
   }, [filter, records]);
 
+  async function handleMarkPresent(row: MemberAttendanceRecord) {
+    const reason = window.prompt(`Tandai ${row.full_name} HADIR secara manual.\nTulis alasannya:`, "");
+    if (!reason?.trim()) return;
+    setBusyUserId(row.user_id);
+    setFeedback(null);
+    try {
+      const result = await markPresent({ eventId: event.id, userId: row.user_id, reason });
+      if (!result.ok) {
+        setFeedback({ type: "error", text: result.error });
+        return;
+      }
+      const saved = result.data;
+      setRecords((prev) =>
+        prev.map((item) =>
+          item.user_id === row.user_id
+            ? {
+                ...item,
+                status: saved.status,
+                method: saved.method,
+                verification_status: saved.verification_status,
+                checked_in_at: saved.checked_in_at,
+                admin_notes: saved.admin_notes,
+              }
+            : item
+        )
+      );
+      setFeedback({ type: "success", text: `${row.full_name} dicatat hadir.` });
+    } catch {
+      setFeedback({ type: "error", text: "Terjadi gangguan jaringan. Silakan coba lagi." });
+    } finally {
+      setBusyUserId(null);
+    }
+  }
+
   function handleExportExcel() {
     const rows = records.map((r, index) => ({
       No: index + 1,
@@ -190,6 +239,7 @@ export function EventAttendanceModal({
               : "-",
       "Waktu Check-in": formatWibDateTime(r.checked_in_at),
       Catatan: r.notes ?? "-",
+      "Catatan Admin": r.admin_notes ?? "-",
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -310,6 +360,16 @@ export function EventAttendanceModal({
                           <p className="font-mono text-xs text-slate-500">
                             {row.nim}
                           </p>
+                          {canMark(row) && (
+                            <button
+                              type="button"
+                              disabled={busyUserId !== null}
+                              onClick={() => void handleMarkPresent(row)}
+                              className="mt-1.5 inline-flex min-h-[36px] items-center whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                            >
+                              {busyUserId === row.user_id ? "Menyimpan..." : "Tandai Hadir"}
+                            </button>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-700">
                           {row.division}
@@ -344,12 +404,15 @@ export function EventAttendanceModal({
                             "-"
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
+                        <td className="min-w-[220px] px-4 py-3 text-xs text-slate-600">
                           <p>{formatWibDateTime(row.checked_in_at)}</p>
                           {row.notes && (
                             <p className="mt-0.5 text-slate-500">
                               Catatan: {row.notes}
                             </p>
+                          )}
+                          {row.admin_notes && (
+                            <p className="mt-0.5 text-slate-500">{row.admin_notes}</p>
                           )}
                           {row.proof_url && (
                             <button
@@ -375,6 +438,7 @@ export function EventAttendanceModal({
           )}
         </div>
       </div>
+      {feedback && <Toast type={feedback.type} message={feedback.text} onClose={() => setFeedback(null)} />}
       <ProofPreviewModal
         title="Bukti Kehadiran"
         url={preview ? getProofUrl("attendance-proofs", preview) : null}
