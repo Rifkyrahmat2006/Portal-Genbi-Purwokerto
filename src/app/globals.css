@@ -61,3 +61,22 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* Safari iOS memberi kolom tanggal/bulan lebar bawaan sendiri sehingga melewati tepi kartu */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* Tanpa gaya bawaan, nilainya perlu diratakan kiri dan kolom kosong tetap punya tinggi */
+  input::-webkit-date-and-time-value {
+    min-height: 1.5em;
+    text-align: left;
+  }
+}
